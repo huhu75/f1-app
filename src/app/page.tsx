@@ -496,7 +496,7 @@ function Dashboard({
                       <span className="text-[11px] font-black text-slate-400 group-hover:text-slate-600 transition-colors uppercase">
                         {rankLabel}
                       </span>
-                      {i === 0 && <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-500 inline" />}
+                      {i === 0 && isFinished && <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-500 inline" />}
                     </div>
                     <p className="text-xl font-black text-slate-900 uppercase tracking-tight">{p.name}</p>
                   </div>

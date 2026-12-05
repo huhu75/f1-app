@@ -67,6 +67,7 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 - Clôture de saison : bouton « Clôturer la saison » après le dernier GP, qui sacre le champion, fige le classement final et passe la saison en lecture seule.
 - Nouvelle page Palmarès : champions de chaque saison, podiums et nombre de titres par joueur.
 - Badge de champion à côté du nom, pour chaque saison clôturée (titres cumulés et mention « Tenant du titre » la saison suivante).
+- Le trophée à côté du 1er du classement n'apparaît plus qu'une fois la saison clôturée (avant, il marquait le leader provisoire).
 - Départage des égalités au classement : placements exacts, puis paris gagnés.
 - Correctif : un pari pas encore validé n'apparaît plus comme « Perdu » et ne compte plus dans le taux de réussite.
 - Maintenance : calcul des points regroupé dans `src/lib/scoring.ts` (au lieu de trois copies), le tableau de bord charge les données une seule fois.
