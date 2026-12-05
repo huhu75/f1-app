@@ -2,12 +2,19 @@
 
 import { useState, useEffect } from "react";
 import { Save, ChevronDown, ChevronUp, CheckCircle2 } from "lucide-react";
-import { teams2026 } from "@/lib/f1-data";
-import { useCalendar } from "@/hooks/useCalendar";
+import { getTeams, Race } from "@/lib/f1-data";
 import { storageService, Prediction } from "@/lib/storage";
 
-export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
-  const { calendar } = useCalendar();
+export default function ResultsEntry({
+  season,
+  calendar,
+  onSaved,
+}: {
+  season: number;
+  calendar: Race[];
+  onSaved: () => void;
+}) {
+  const teams = getTeams(season);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedRound, setSelectedRound] = useState<number>(0);
   const [qualiResults, setQualiResults] = useState<string[]>(Array(10).fill(""));
@@ -26,7 +33,7 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
 
   useEffect(() => {
     const loadData = async () => {
-      const results = await storageService.getRaceResults();
+      const results = await storageService.getRaceResults(season);
       const currentResult = results[selectedRound];
       if (currentResult) {
         setQualiResults(currentResult.qualiPositions);
@@ -36,7 +43,7 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
         setRaceResults(Array(10).fill(""));
       }
 
-      const allPreds = await storageService.getAllPredictions();
+      const allPreds = await storageService.getAllPredictions(season);
       const roundPreds = allPreds[selectedRound] || {};
       setPlayersPredictions(roundPreds);
       
@@ -48,13 +55,13 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
       setPendingBets(initialBets);
     };
     loadData();
-  }, [selectedRound]);
+  }, [season, selectedRound]);
 
   const handleSave = async () => {
     setIsSaving(true);
     try {
       // 1. Save GP Results
-      await storageService.saveRaceResult({
+      await storageService.saveRaceResult(season, {
         round: selectedRound,
         qualiPositions: qualiResults,
         racePositions: raceResults
@@ -63,7 +70,7 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
       // 2. Save all pending bet statuses
       const updatePromises = Object.entries(pendingBets).map(([name, won]) => {
         if (won !== undefined) {
-          return storageService.updateBetStatus(selectedRound, name, won);
+          return storageService.updateBetStatus(season, selectedRound, name, won);
         }
         return Promise.resolve();
       });
@@ -139,7 +146,7 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
                         className="w-full h-11 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-300 transition-all appearance-none"
                       >
                         <option value="">Pilote...</option>
-                        {teams2026.map((team) => (
+                        {teams.map((team) => (
                           <optgroup key={team.name} label={team.name} className="text-[10px] font-black uppercase tracking-widest">
                             {team.drivers.map(driver => (
                               <option 
@@ -188,7 +195,7 @@ export default function ResultsEntry({ onSaved }: { onSaved: () => void }) {
                         className="w-full h-11 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-300 transition-all appearance-none"
                       >
                         <option value="">Pilote...</option>
-                        {teams2026.map((team) => (
+                        {teams.map((team) => (
                           <optgroup key={team.name} label={team.name} className="text-[10px] font-black uppercase tracking-widest">
                             {team.drivers.map(driver => (
                               <option 

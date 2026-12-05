@@ -1,6 +1,6 @@
-# F1 2026 Friends 🏎️
+# F1 Friends 🏎️
 
-Une application minimaliste et dynamique pour gérer les pronostics de Formule 1 entre amis (Saison 2026). 
+Une application minimaliste et dynamique pour gérer les pronostics de Formule 1 entre amis, saison après saison (2026, 2027…).
 
 L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, Top 10 Course, et un pari spécial) pour chaque Grand Prix. Les données sont partagées entre tous les joueurs via Supabase, et un tableau de bord analytique permet de comparer les performances des joueurs par session (Expert Qualifs, Maître de la Course, etc.).
 
@@ -17,10 +17,11 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
    ```
 
 2. **Configuration Supabase (Obligatoire)** :
-   L'application nécessite une base de données Supabase pour sauvegarder les pronostics. Créez un projet sur [Supabase](https://supabase.com/), puis exécutez le contenu de [`supabase_schema.sql`](supabase_schema.sql) dans l'onglet **SQL Editor**. Il crée les trois tables (`predictions`, `race_results`, `races`) et leurs règles d'accès.
+   L'application nécessite une base de données Supabase pour sauvegarder les pronostics. Créez un projet sur [Supabase](https://supabase.com/), puis exécutez le contenu de [`supabase_schema.sql`](supabase_schema.sql) dans l'onglet **SQL Editor**. Il crée les quatre tables (`seasons`, `predictions`, `race_results`, `races`) et leurs règles d'accès.
 
+   - Base existante créée avant les saisons : lancez [`migrations/2026-12-05-saisons.sql`](migrations/2026-12-05-saisons.sql) (sans risque pour la version déjà en ligne, toutes les données passent en 2026), déployez la nouvelle version, puis lancez [`migrations/2026-12-05-saisons-etape2.sql`](migrations/2026-12-05-saisons-etape2.sql) avant le premier prono 2027.
    - Base existante créée avant l'ajout des réactions émojis : lancez la migration indiquée en commentaire dans le script (`alter table predictions add column if not exists reactions ...`).
-   - La table `races` (calendrier) doit être remplie avec les Grands Prix de la saison (`round`, `name`, `date_string`, `race_start`, `quali_start`). Les horaires peuvent ensuite être ajustés depuis l'app via le bouton **Mettre à jour**.
+   - La table `seasons` doit contenir une ligne par saison, et la table `races` (calendrier) les Grands Prix de chaque saison (`season`, `round`, `name`, `date_string`, `race_start`, `quali_start`). Les horaires peuvent ensuite être ajustés depuis l'app via le bouton **Mettre à jour**.
 
 3. **Variables d'Environnement** :
    Créez un fichier `.env.local` à la racine du projet. Copiez vos identifiants Supabase (trouvables dans *Project Settings > API*) :
@@ -36,11 +37,40 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
    ```
    L'application sera accessible sur [http://localhost:3000](http://localhost:3000).
 
+## 🏁 Saisons
+
+Toutes les données (calendrier, pronostics, résultats) sont rangées par saison. La page **Résultats** affiche la saison courante et propose des onglets pour revoir les saisons passées (`/?saison=2026`) ; la page **Palmarès** liste les champions.
+
+- **Clôturer une saison** : une fois la dernière course partie et tous les résultats saisis, un bouton « Clôturer la saison » apparaît sur la page Résultats. Il sacre le premier du classement et fige le classement final dans `seasons`. La saison passe en lecture seule (plus de saisie de pronos, de résultats ni de réactions). Un lien « Rouvrir la saison » permet d'annuler une clôture faite par erreur.
+- **Départage** en cas d'égalité de points : le plus de placements exacts, puis le plus de paris gagnés (voir [`src/lib/scoring.ts`](src/lib/scoring.ts)).
+- **Lancer une nouvelle saison** :
+  1. Ajouter la grille des pilotes de l'année dans `TEAMS_BY_SEASON` ([`src/lib/f1-data.ts`](src/lib/f1-data.ts)). Sans grille déclarée, l'app reprend la plus récente.
+  2. Dans le SQL Editor de Supabase, créer la saison puis son calendrier :
+     ```sql
+     insert into seasons (year) values (2027);
+     insert into races (season, round, name, date_string, race_start, quali_start) values
+       (2027, 1, 'Australie', '5-7 MARS', '2027-03-07T04:00:00Z', '2027-03-06T05:00:00Z');
+       -- … une ligne par Grand Prix
+     ```
+  La nouvelle saison devient la saison courante dès que la précédente est clôturée.
+
 ## 👥 Joueurs
 
-La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/lib/players.ts`](src/lib/players.ts) : c'est le seul fichier à modifier pour ajouter un joueur. Pour en renommer un, pensez aussi à mettre à jour `player_name` dans la table `predictions`, sinon ses anciens pronostics ne lui seront plus rattachés.
+La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/lib/players.ts`](src/lib/players.ts) : c'est le seul fichier à modifier pour ajouter un joueur. Un joueur qui arrive en cours de route reçoit `since: 2027` (sa première saison) : il n'apparaît pas dans les saisons précédentes. Pour en renommer un, pensez aussi à mettre à jour `player_name` dans la table `predictions`, sinon ses anciens pronostics ne lui seront plus rattachés.
 
 ## 📝 Évolutions
+
+### 2026-12-05
+
+- Saisons : calendrier, pronostics et résultats sont rangés par année ; onglets sur la page Résultats pour revoir les saisons passées.
+- Clôture de saison : bouton « Clôturer la saison » après le dernier GP, qui sacre le champion, fige le classement final et passe la saison en lecture seule.
+- Nouvelle page Palmarès : champions de chaque saison, podiums et nombre de titres par joueur.
+- Départage des égalités au classement : placements exacts, puis paris gagnés.
+- Correctif : un pari pas encore validé n'apparaît plus comme « Perdu » et ne compte plus dans le taux de réussite.
+- Maintenance : calcul des points regroupé dans `src/lib/scoring.ts` (au lieu de trois copies), le tableau de bord charge les données une seule fois.
+- Grille des pilotes déclarée par saison (`TEAMS_BY_SEASON`), joueurs rattachables à une saison (`since`).
+- L'app s'appelle désormais « F1 Friends » (au lieu de « F1 2026 »).
+- Base de données : nouvelle table `seasons` et colonne `season` sur `predictions`, `race_results` et `races` (migration en deux étapes dans `migrations/`).
 
 ### 2026-11-17
 

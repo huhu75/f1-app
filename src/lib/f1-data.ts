@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface Race {
+  season: number;
   round: number;
   name: string;
   date_string: string;
@@ -13,28 +14,43 @@ export interface Race {
   qualiDate: Date;    // = quali_start as Date
 }
 
-// ─── Équipes (statique, ne change pas en cours de saison) ─────────────────────
+// ─── Grilles des pilotes, par saison ──────────────────────────────────────────
 
-export const teams2026 = [
-  { name: "Red Bull", drivers: ["Max Verstappen", "Isack Hadjar"] },
-  { name: "Mercedes", drivers: ["George Russell", "Kimi Antonelli"] },
-  { name: "Ferrari", drivers: ["Charles Leclerc", "Lewis Hamilton"] },
-  { name: "McLaren", drivers: ["Lando Norris", "Oscar Piastri"] },
-  { name: "Aston Martin", drivers: ["Fernando Alonso", "Lance Stroll"] },
-  { name: "Alpine", drivers: ["Pierre Gasly", "Franco Colapinto"] },
-  { name: "Williams", drivers: ["Alex Albon", "Carlos Sainz"] },
-  { name: "Racing Bulls", drivers: ["Liam Lawson", "Arvid Lindblad"] },
-  { name: "Audi", drivers: ["Nico Hülkenberg", "Gabriel Bortoleto"] },
-  { name: "Haas", drivers: ["Esteban Ocon", "Oliver Bearman"] },
-  { name: "Cadillac", drivers: ["Sergio Pérez", "Valtteri Bottas"] },
-];
+export interface Team {
+  name: string;
+  drivers: string[];
+}
+
+const TEAMS_BY_SEASON: Record<number, Team[]> = {
+  2026: [
+    { name: "Red Bull", drivers: ["Max Verstappen", "Isack Hadjar"] },
+    { name: "Mercedes", drivers: ["George Russell", "Kimi Antonelli"] },
+    { name: "Ferrari", drivers: ["Charles Leclerc", "Lewis Hamilton"] },
+    { name: "McLaren", drivers: ["Lando Norris", "Oscar Piastri"] },
+    { name: "Aston Martin", drivers: ["Fernando Alonso", "Lance Stroll"] },
+    { name: "Alpine", drivers: ["Pierre Gasly", "Franco Colapinto"] },
+    { name: "Williams", drivers: ["Alex Albon", "Carlos Sainz"] },
+    { name: "Racing Bulls", drivers: ["Liam Lawson", "Arvid Lindblad"] },
+    { name: "Audi", drivers: ["Nico Hülkenberg", "Gabriel Bortoleto"] },
+    { name: "Haas", drivers: ["Esteban Ocon", "Oliver Bearman"] },
+    { name: "Cadillac", drivers: ["Sergio Pérez", "Valtteri Bottas"] },
+  ],
+};
+
+/** Grille d'une saison. Sans grille déclarée pour cette année, reprend la plus récente. */
+export function getTeams(season: number): Team[] {
+  if (TEAMS_BY_SEASON[season]) return TEAMS_BY_SEASON[season];
+  const latest = Math.max(...Object.keys(TEAMS_BY_SEASON).map(Number));
+  return TEAMS_BY_SEASON[latest];
+}
 
 // ─── Chargement du calendrier depuis Supabase ─────────────────────────────────
 
-export async function fetchCalendar(): Promise<Race[]> {
+export async function fetchCalendar(season: number): Promise<Race[]> {
   const { data, error } = await supabase
     .from("races")
     .select("*")
+    .eq("season", season)
     .order("round");
 
   if (error) {
@@ -43,6 +59,7 @@ export async function fetchCalendar(): Promise<Race[]> {
   }
 
   return (data ?? []).map((row) => ({
+    season: row.season,
     round: row.round,
     name: row.name,
     date_string: row.date_string,
@@ -73,5 +90,3 @@ export function formatCountdown(targetDate: Date): string {
 
   return `${days} jours, ${hours.toString().padStart(2, "0")}h ${minutes.toString().padStart(2, "0")}m`;
 }
-
-

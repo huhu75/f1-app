@@ -7,6 +7,8 @@ export interface Player {
   name: string;
   color: string;
   female: boolean;
+  /** Première saison jouée. Absent : le joueur participe depuis le début. */
+  since?: number;
 }
 
 export const PLAYER_CONFIG: readonly Player[] = [
@@ -18,6 +20,10 @@ export const PLAYER_CONFIG: readonly Player[] = [
 export const PLAYERS: string[] = PLAYER_CONFIG.map((p) => p.name);
 
 export const DEFAULT_PLAYER = PLAYERS[0];
+
+/** Joueurs inscrits à une saison donnée. */
+export const getSeasonPlayers = (season: number): string[] =>
+  PLAYER_CONFIG.filter((p) => (p.since ?? 0) <= season).map((p) => p.name);
 
 const FALLBACK_COLOR = "#2b62e3";
 

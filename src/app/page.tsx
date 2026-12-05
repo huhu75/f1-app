@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Trophy, Flag, Info, Target, Zap, ChevronRight, ChevronLeft, Loader2, Gauge, Timer, MessageSquare } from "lucide-react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Trophy, Flag, Info, Target, Zap, ChevronRight, ChevronLeft, Gauge, Timer, MessageSquare, Lock, RotateCcw } from "lucide-react";
 import { getNextRaceFromList } from "@/lib/f1-data";
 import { useCalendar } from "@/hooks/useCalendar";
-import { storageService, Prediction, RaceResult, DetailedStanding, PlayerDetailedStats } from "@/lib/storage";
-import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, isFemale } from "@/lib/players";
+import { useSeasons } from "@/hooks/useSeasons";
+import { storageService, Season } from "@/lib/storage";
+import { computeSeasonStats, toFinalStandings, PredictionsByRound, ResultsByRound } from "@/lib/scoring";
+import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, getSeasonPlayers, isFemale } from "@/lib/players";
 import ResultsEntry from "@/components/ResultsEntry";
 import CalendarManager from "@/components/CalendarManager";
+import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, LineChart, Line, Rectangle, type BarShapeProps } from 'recharts';
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -101,16 +106,62 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 
-export default function Dashboard() {
-  const { calendar } = useCalendar();
-  const [standings, setStandings] = useState<DetailedStanding[]>([]);
-  const [seasonProgress, setSeasonProgress] = useState<{
-    rounds: number[];
-    players: { name: string; scores: number[]; cumulative: number[] }[];
-  } | null>(null);
-  const [allPredictions, setAllPredictions] = useState<Record<number, Record<string, Prediction>>>({});
-  const [allResults, setAllResults] = useState<Record<number, RaceResult>>({});
-  const [isLoading, setIsLoading] = useState(true);
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<FullPageLoader />}>
+      <SeasonRouter />
+    </Suspense>
+  );
+}
+
+/** Choisit la saison affichée : `?saison=AAAA` si elle existe, sinon la saison courante. */
+function SeasonRouter() {
+  const searchParams = useSearchParams();
+  const { seasons, currentSeason, isLoading, refresh } = useSeasons();
+
+  if (isLoading) return <FullPageLoader />;
+  if (!currentSeason) return <NoSeasonNotice />;
+
+  const requested = Number(searchParams.get("saison"));
+  const season = seasons.find((s) => s.year === requested) ?? currentSeason;
+
+  // La clé remet à zéro tout l'état de la page quand on change de saison
+  return (
+    <Dashboard
+      key={season.year}
+      season={season}
+      seasons={seasons}
+      currentYear={currentSeason.year}
+      onSeasonUpdated={refresh}
+    />
+  );
+}
+
+function Dashboard({
+  season,
+  seasons,
+  currentYear,
+  onSeasonUpdated,
+}: {
+  season: Season;
+  seasons: Season[];
+  currentYear: number;
+  onSeasonUpdated: () => Promise<void>;
+}) {
+  const year = season.year;
+  const isFinished = season.status === "finished";
+  const players = useMemo(() => getSeasonPlayers(year), [year]);
+  const { calendar, isLoading: calendarLoading, refresh: refreshCalendar } = useCalendar(year);
+  const [allPredictions, setAllPredictions] = useState<PredictionsByRound>({});
+  const [allResults, setAllResults] = useState<ResultsByRound>({});
+  const [isDataLoading, setIsDataLoading] = useState(true);
+  const isLoading = calendarLoading || isDataLoading;
+
+  const stats = useMemo(
+    () => computeSeasonStats(allPredictions, allResults, calendar.map((r) => r.round), players),
+    [allPredictions, allResults, calendar, players]
+  );
+  const standings = stats.players;
 
   // GP affiché dans l'historique : par défaut le prochain GP, jusqu'à ce que l'utilisateur navigue
   const [pickedViewerRound, setPickedViewerRound] = useState<number | null>(null);
@@ -122,7 +173,7 @@ export default function Dashboard() {
 
   // Player Detail Modal State
   const [selectedPlayerName, setSelectedPlayerName] = useState<string | null>(null);
-  const [playerStats, setPlayerStats] = useState<PlayerDetailedStats | null>(null);
+  const playerStats = standings.find((p) => p.name === selectedPlayerName) ?? null;
 
   // Active user for emoji reactions (stored in localStorage)
   const [activePlayer, setActivePlayer] = useState<string>(DEFAULT_PLAYER);
@@ -155,6 +206,7 @@ export default function Dashboard() {
   };
 
   const handleReaction = async (targetPlayer: string, emoji: string) => {
+    if (isFinished) return;
     const round = viewerRound;
     const currentPred = viewerPredictions[targetPlayer];
     if (!currentPred) return;
@@ -177,43 +229,70 @@ export default function Dashboard() {
     setReactions(round, targetPlayer, currentReactions);
 
     // Server update
-    const updated = await storageService.toggleBetReaction(round, targetPlayer, emoji, activePlayer);
+    const updated = await storageService.toggleBetReaction(year, round, targetPlayer, emoji, activePlayer);
     setReactions(round, targetPlayer, updated);
   };
 
-  // Charge (ou recharge en arrière-plan) toutes les données du tableau de bord.
+  // Charge (ou recharge en arrière-plan) les pronostics et résultats de la saison.
   // Le loader plein écran n'apparaît qu'au premier chargement : un rafraîchissement
-  // (après saisie des résultats ou du calendrier) ne démonte pas la page.
+  // (après saisie des résultats) ne démonte pas la page.
   const loadAllData = async () => {
-    const [leaderboard, preds, results, progress] = await Promise.all([
-      storageService.getLeaderboard(),
-      storageService.getAllPredictions(),
-      storageService.getRaceResults(),
-      storageService.getSeasonProgress()
+    const [preds, results] = await Promise.all([
+      storageService.getAllPredictions(year),
+      storageService.getRaceResults(year),
     ]);
-
-    setStandings(leaderboard);
     setAllPredictions(preds);
     setAllResults(results);
-    setSeasonProgress(progress);
-    setIsLoading(false);
+    setIsDataLoading(false);
   };
 
   useEffect(() => {
     loadAllData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
 
-  useEffect(() => {
-    if (selectedPlayerName) {
-      const fetchPlayerStats = async () => {
-        const stats = await storageService.getPlayerStats(selectedPlayerName);
-        setPlayerStats(stats);
-      };
-      fetchPlayerStats();
-    } else {
-      setPlayerStats(null);
+  // Clôture : possible une fois la dernière course partie et le résultat de chaque course saisi
+  const lastRace = calendar[calendar.length - 1];
+  const canClose =
+    !isFinished &&
+    calendar.length > 0 &&
+    !!lastRace &&
+    new Date() > lastRace.startDate &&
+    calendar.every((r) => allResults[r.round]?.racePositions?.some(Boolean));
+  const [isClosing, setIsClosing] = useState(false);
+
+  const handleCloseSeason = async () => {
+    const leader = standings[0];
+    if (!leader) return;
+    const ok = window.confirm(
+      `Clôturer la saison ${year} ?\n\n${leader.name} sera sacré${isFemale(leader.name) ? "e" : ""} champion${isFemale(leader.name) ? "ne" : ""} avec ${leader.points} pts. Le classement final sera figé et la saison passera en lecture seule.`
+    );
+    if (!ok) return;
+    setIsClosing(true);
+    try {
+      await storageService.closeSeason(year, toFinalStandings(stats));
+      await onSeasonUpdated();
+    } catch (e) {
+      console.error(e);
+      alert("Erreur lors de la clôture de la saison");
+    } finally {
+      setIsClosing(false);
     }
-  }, [selectedPlayerName]);
+  };
+
+  const handleReopenSeason = async () => {
+    if (!window.confirm(`Rouvrir la saison ${year} ? Le titre de champion sera retiré jusqu'à la prochaine clôture.`)) return;
+    try {
+      await storageService.reopenSeason(year);
+      await onSeasonUpdated();
+    } catch (e) {
+      console.error(e);
+      alert("Erreur lors de la réouverture de la saison");
+    }
+  };
+
+  const champion = season.finalStandings?.[0] ?? null;
+  const runnerUp = season.finalStandings?.[1] ?? null;
 
   // Winners by session
   const qualiChamp = [...standings].sort((a, b) => b.qualiPoints - a.qualiPoints)[0];
@@ -254,30 +333,25 @@ export default function Dashboard() {
   });
 
   // Cumulative progress data for Championship Line Chart
-  const roundsWithData = (seasonProgress?.rounds || []).filter((round, rIdx) => {
-    const hasScore = seasonProgress?.players.some(p => (p.scores[rIdx] || 0) > 0);
-    return hasScore || round === 1;
+  const roundsWithData = stats.rounds.filter((round, rIdx) => {
+    const hasScore = standings.some(p => (p.roundScores[rIdx] || 0) > 0);
+    return hasScore || round === firstRound;
   });
 
   const seasonLineData = roundsWithData.map((round) => {
-    const rIdx = seasonProgress?.rounds.indexOf(round) ?? -1;
+    const rIdx = stats.rounds.indexOf(round);
     const race = calendar.find(c => c.round === round);
     const point: Record<string, any> = {
       round: `R${round}`,
       gpName: race?.name || `Round ${round}`,
     };
-    seasonProgress?.players.forEach(p => {
+    standings.forEach(p => {
       point[p.name] = rIdx !== -1 ? (p.cumulative[rIdx] || 0) : 0;
     });
     return point;
   });
 
-  if (isLoading) return (
-    <div className="flex flex-col items-center justify-center min-h-screen gap-4">
-      <Loader2 className="w-10 h-10 text-slate-200 animate-spin" />
-      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Initialisation...</p>
-    </div>
-  );
+  if (isLoading) return <FullPageLoader />;
 
   return (
     <div className="space-y-12 text-slate-900 bg-white pb-24 max-w-6xl mx-auto px-4 sm:px-6">
@@ -287,21 +361,111 @@ export default function Dashboard() {
           <h1 className="text-4xl font-black uppercase tracking-tighter text-slate-900 mb-2">Résultats</h1>
           <div className="flex items-center gap-2">
             <div className="w-12 h-1 bg-[#2b62e3] rounded-full" />
-            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-[#2b62e3]/60">Saison F1 2026</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-[#2b62e3]/60">Saison F1 {year}</p>
           </div>
+          {seasons.length > 1 && (
+            <nav className="flex flex-wrap gap-1 p-1 mt-4 bg-slate-50 border border-slate-100 rounded-xl w-fit" aria-label="Saisons">
+              {[...seasons].sort((a, b) => a.year - b.year).map(s => (
+                <Link
+                  key={s.year}
+                  href={s.year === currentYear ? "/" : `/?saison=${s.year}`}
+                  scroll={false}
+                  aria-current={s.year === year ? "page" : undefined}
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                    s.year === year
+                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                      : "text-slate-400 hover:text-slate-700"
+                  }`}
+                >
+                  {s.year}
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
-        
+
         <div className="flex flex-wrap gap-3 items-center">
-          <div className="bg-slate-50 px-4 py-2 rounded-lg border border-slate-100 flex items-center gap-3">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">Saison en cours</span>
-          </div>
+          {isFinished ? (
+            <div className="bg-slate-900 px-4 py-2 rounded-lg flex items-center gap-2 text-white">
+              <Lock className="w-3 h-3" />
+              <span className="text-[10px] font-black uppercase tracking-widest">Saison terminée</span>
+            </div>
+          ) : (
+            <div className="bg-slate-50 px-4 py-2 rounded-lg border border-slate-100 flex items-center gap-3">
+              <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">Saison en cours</span>
+            </div>
+          )}
           <div className="bg-[#2b62e3] px-4 py-2 rounded-lg text-white text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200">
             {calendar.length} Grands Prix
           </div>
-          <CalendarManager onSaved={loadAllData} />
+          {!isFinished && <CalendarManager season={year} onSaved={refreshCalendar} />}
         </div>
       </header>
+
+      {/* CHAMPION DE LA SAISON (figé à la clôture) */}
+      {isFinished && champion && (
+        <section className="relative overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 via-yellow-50 to-white p-6 sm:p-8 shadow-sm">
+          <div className="absolute -right-10 -top-10 w-56 h-56 bg-amber-300/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="flex items-center gap-5">
+              <div className="w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center shadow-lg shadow-amber-200">
+                <Trophy className="w-8 h-8 text-white fill-white/30" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-700/70 mb-1">
+                  {isFemale(champion.name) ? "Championne" : "Champion"} {year}
+                </p>
+                <p className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-slate-900">{champion.name}</p>
+                <p className="text-xs font-bold text-amber-800/80 mt-1">
+                  {champion.points} pts
+                  {runnerUp && ` • ${champion.points - runnerUp.points === 0 ? "à égalité avec" : `${champion.points - runnerUp.points} pt${champion.points - runnerUp.points > 1 ? "s" : ""} devant`} ${runnerUp.name}`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col items-start sm:items-end gap-2">
+              <div className="flex gap-2">
+                {season.finalStandings?.slice(1, 3).map(p => (
+                  <div key={p.name} className="px-3 py-2 bg-white/80 border border-amber-100 rounded-xl text-center">
+                    <div className="text-[8px] font-black uppercase tracking-widest text-slate-400">{p.rank === 2 ? "2e" : "3e"}</div>
+                    <div className="text-[11px] font-black uppercase text-slate-800">{p.name}</div>
+                    <div className="text-[10px] font-bold text-slate-500 tabular-nums">{p.points} pts</div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleReopenSeason}
+                className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-amber-700/50 hover:text-amber-800 transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" /> Rouvrir la saison
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* CLÔTURE DE LA SAISON */}
+      {canClose && (
+        <section className="rounded-3xl border border-slate-900 bg-slate-900 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-slate-200">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/50 mb-1">Drapeau à damier</p>
+            <p className="text-lg font-black uppercase tracking-tight">Tous les GP {year} sont terminés</p>
+            <p className="text-xs text-white/60 mt-1">
+              Clôturer la saison sacre {standings[0]?.name} et fige le classement final.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCloseSeason}
+            disabled={isClosing}
+            className="shrink-0 h-12 px-6 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-900 text-[11px] font-black uppercase tracking-widest hover:brightness-105 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            <Trophy className="w-4 h-4" />
+            {isClosing ? "Clôture..." : "Clôturer la saison"}
+          </button>
+        </section>
+      )}
 
       {/* STATS OVERVIEW */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -503,7 +667,7 @@ export default function Dashboard() {
             <thead>
               <tr className="bg-white">
                 <th className="sticky left-0 z-30 px-3 py-4 sm:p-4 text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-50 sm:min-w-[120px] bg-white">Joueur</th>
-                {seasonProgress?.rounds.map(r => {
+                {stats.rounds.map(r => {
                   const name = calendar.find(c => c.round === r)?.name;
                   return (
                     <th key={`head-${r}`} className="relative h-24 min-w-[34px] sm:min-w-[45px] p-0 border-b border-slate-50 bg-white">
@@ -519,7 +683,7 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {seasonProgress?.players.map((p) => (
+              {standings.map((p) => (
                 <tr key={`row-${p.name}`} className="hover:bg-slate-50/50 transition-colors group">
                   <td className="sticky left-0 z-20 px-3 py-4 sm:p-4 text-[11px] font-black text-slate-900 bg-white group-hover:bg-slate-50/50 transition-colors">
                     <div className="flex items-center gap-2 sm:gap-3">
@@ -527,7 +691,7 @@ export default function Dashboard() {
                       <span className="truncate uppercase">{p.name}</span>
                     </div>
                   </td>
-                  {p.scores.map((s, sIdx) => (
+                  {p.roundScores.map((s, sIdx) => (
                     <td key={`score-${p.name}-${sIdx}`} className="px-1 py-4 text-center text-[10px] font-black text-slate-400 tabular-nums">
                       {s || "—"}
                     </td>
@@ -558,7 +722,7 @@ export default function Dashboard() {
 
               {/* Player pills legend */}
               <div className="flex flex-wrap gap-2 text-[9px] font-black uppercase tracking-wider text-slate-600">
-                {PLAYERS.map(name => (
+                {players.map(name => (
                   <div key={`legend-${name}`} className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-100 rounded-lg">
                     <span className="w-2 h-2 rounded-full shadow-xs" style={{ backgroundColor: getPlayerColor(name) }} />
                     <span>{name}</span>
@@ -583,7 +747,7 @@ export default function Dashboard() {
                     tick={{ fill: '#94a3b8', fontSize: 9, fontWeight: 900 }} 
                   />
                   <Tooltip content={<CustomLineTooltip />} />
-                  {PLAYERS.map(name => (
+                  {players.map(name => (
                     <Line
                       key={`line-${name}`}
                       type="monotone"
@@ -797,15 +961,16 @@ export default function Dashboard() {
                   Paris Spéciaux & Réactions
                 </h4>
                 <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                  Réagis d'un clic aux prédictions de tes adversaires
+                  {isFinished ? "Les réactions de la saison, figées à la clôture" : "Réagis d'un clic aux prédictions de tes adversaires"}
                 </p>
               </div>
 
-              {/* Identity switcher for reactions */}
+              {/* Identity switcher for reactions (masqué pour une saison terminée) */}
+              {!isFinished && (
               <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-xs">
                 <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Tu réagis en :</span>
                 <div className="flex gap-1">
-                  {PLAYERS.map(p => (
+                  {players.map(p => (
                     <button
                       key={`react-user-${p}`}
                       type="button"
@@ -821,6 +986,7 @@ export default function Dashboard() {
                   ))}
                 </div>
               </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -854,9 +1020,10 @@ export default function Dashboard() {
                         <button
                           key={emoji}
                           type="button"
+                          disabled={isFinished}
                           onClick={() => handleReaction(name, emoji)}
                           title={voters.length > 0 ? `${label} • Réagi par : ${voters.join(', ')}` : `${label} • Cliquez pour réagir`}
-                          className={`group/btn relative flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg text-xs transition-all active:scale-95 ${
+                          className={`group/btn relative flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg text-xs transition-all active:scale-95 disabled:cursor-default disabled:active:scale-100 ${
                             hasVoted
                               ? 'bg-amber-50 border border-amber-300 text-amber-900 shadow-xs ring-1 ring-amber-200'
                               : count > 0
@@ -881,8 +1048,8 @@ export default function Dashboard() {
         )}
       </section>
 
-      {/* Admin Panel */}
-      <ResultsEntry onSaved={loadAllData} />
+      {/* Admin Panel (saison en cours uniquement) */}
+      {!isFinished && <ResultsEntry season={year} calendar={calendar} onSaved={loadAllData} />}
 
       {/* Player Detail Modal */}
       <AnimatePresence>
@@ -916,7 +1083,7 @@ export default function Dashboard() {
                     )}
                   </div>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    {playerStats?.isFemale ? "Analyse de la pilote • Pronostics F1" : "Analyse du pilote • Pronostics F1"}
+                    {isFemale(selectedPlayerName) ? "Analyse de la pilote • Pronostics F1" : "Analyse du pilote • Pronostics F1"}
                   </p>
                   {playerStats?.profile?.description && (
                     <p className="text-xs text-slate-500 italic mt-1.5 font-medium">
@@ -938,8 +1105,10 @@ export default function Dashboard() {
                   <div className="grid grid-cols-3 gap-3">
                     <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
                       <div className="text-[8px] font-black text-slate-400 uppercase mb-1">Points Totaux</div>
-                      <div className="text-2xl font-black text-slate-900 tabular-nums">{playerStats.totalPoints}</div>
-                      <div className="text-[8px] font-bold text-slate-400 mt-0.5">Rang actuel</div>
+                      <div className="text-2xl font-black text-slate-900 tabular-nums">{playerStats.points}</div>
+                      <div className="text-[8px] font-bold text-slate-400 mt-0.5">
+                        {playerStats.rank === 1 ? (isFemale(playerStats.name) ? "1ère" : "1er") : `${playerStats.rank}e`} {isFinished ? "au final" : "au classement"}
+                      </div>
                     </div>
                     <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
                       <div className="text-[8px] font-black text-slate-400 uppercase mb-1">Moyenne / GP</div>
@@ -1075,8 +1244,8 @@ export default function Dashboard() {
                       </h4>
                       <span className="text-[9px] font-black uppercase text-slate-500">
                         {playerStats.qualiStats.avgDistance < playerStats.raceStats.avgDistance
-                          ? (playerStats.isFemale ? "Plus affûtée le samedi ⏱️" : "Plus affûté le samedi ⏱️")
-                          : (playerStats.isFemale ? "Meilleur flair en course 🏁" : "Meilleur flair en course 🏁")
+                          ? (isFemale(playerStats.name) ? "Plus affûtée le samedi ⏱️" : "Plus affûté le samedi ⏱️")
+                          : (isFemale(playerStats.name) ? "Meilleur flair en course 🏁" : "Meilleur flair en course 🏁")
                         }
                       </span>
                     </div>

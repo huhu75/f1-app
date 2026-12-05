@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "F1 2026 Friends",
-    short_name: "F1 2026",
-    description: "Pronostics F1 entre amis pour la saison 2026.",
+    name: "F1 Friends",
+    short_name: "F1 Friends",
+    description: "Pronostics F1 entre amis, saison après saison.",
     lang: "fr",
     start_url: "/",
     display: "standalone",

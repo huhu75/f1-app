@@ -6,10 +6,11 @@ import { supabase } from "@/lib/supabase";
 import { Race, fetchCalendar } from "@/lib/f1-data";
 
 interface CalendarManagerProps {
+  season: number;
   onSaved: () => void;
 }
 
-export default function CalendarManager({ onSaved }: CalendarManagerProps) {
+export default function CalendarManager({ season, onSaved }: CalendarManagerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [races, setRaces] = useState<Race[]>([]);
   const [selectedRound, setSelectedRound] = useState<number>(0);
@@ -45,7 +46,7 @@ export default function CalendarManager({ onSaved }: CalendarManagerProps) {
     setIsLoading(true);
     setErrorMsg("");
     try {
-      const data = await fetchCalendar();
+      const data = await fetchCalendar(season);
       setRaces(data);
       if (data.length > 0) {
         // Default to the first race or the next one
@@ -90,6 +91,7 @@ export default function CalendarManager({ onSaved }: CalendarManagerProps) {
           quali_start: qualiUtc,
           race_start: raceUtc,
         })
+        .eq("season", season)
         .eq("round", selectedRound);
 
       if (error) throw error;
