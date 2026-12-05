@@ -42,6 +42,7 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
 Toutes les données (calendrier, pronostics, résultats) sont rangées par saison. La page **Résultats** affiche la saison courante et propose des onglets pour revoir les saisons passées (`/?saison=2026`) ; la page **Palmarès** liste les champions.
 
 - **Clôturer une saison** : une fois la dernière course partie et tous les résultats saisis, un bouton « Clôturer la saison » apparaît sur la page Résultats. Il sacre le premier du classement et fige le classement final dans `seasons`. La saison passe en lecture seule (plus de saisie de pronos, de résultats ni de réactions). Un lien « Rouvrir la saison » permet d'annuler une clôture faite par erreur.
+- **Badge de champion** : après la clôture, le champion reçoit un badge doré à côté de son nom (classement, fiche joueur, matrice, paris, sélecteur des pronostics). Les titres s'additionnent d'une saison à l'autre (« 2 titres »), et le champion en titre porte la mention « Tenant du titre » pendant la saison suivante. Une saison passée n'affiche que les titres gagnés jusqu'à elle. Aucun badge tant qu'aucune saison n'est clôturée.
 - **Départage** en cas d'égalité de points : le plus de placements exacts, puis le plus de paris gagnés (voir [`src/lib/scoring.ts`](src/lib/scoring.ts)).
 - **Lancer une nouvelle saison** :
   1. Ajouter la grille des pilotes de l'année dans `TEAMS_BY_SEASON` ([`src/lib/f1-data.ts`](src/lib/f1-data.ts)). Sans grille déclarée, l'app reprend la plus récente.
@@ -65,6 +66,7 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 - Saisons : calendrier, pronostics et résultats sont rangés par année ; onglets sur la page Résultats pour revoir les saisons passées.
 - Clôture de saison : bouton « Clôturer la saison » après le dernier GP, qui sacre le champion, fige le classement final et passe la saison en lecture seule.
 - Nouvelle page Palmarès : champions de chaque saison, podiums et nombre de titres par joueur.
+- Badge de champion à côté du nom, pour chaque saison clôturée (titres cumulés et mention « Tenant du titre » la saison suivante).
 - Départage des égalités au classement : placements exacts, puis paris gagnés.
 - Correctif : un pari pas encore validé n'apparaît plus comme « Perdu » et ne compte plus dans le taux de réussite.
 - Maintenance : calcul des points regroupé dans `src/lib/scoring.ts` (au lieu de trois copies), le tableau de bord charge les données une seule fois.

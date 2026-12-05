@@ -5,6 +5,7 @@ import { Trophy, ChevronRight } from "lucide-react";
 import { useSeasons } from "@/hooks/useSeasons";
 import { getPlayerColor, isFemale } from "@/lib/players";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import { getPlayerTitles } from "@/lib/titles";
 
 export default function Palmares() {
   const { seasons, currentSeason, isLoading } = useSeasons();
@@ -13,12 +14,9 @@ export default function Palmares() {
   if (!currentSeason) return <NoSeasonNotice />;
 
   // Nombre de titres par joueur, du plus titré au moins titré
-  const titles = Object.entries(
-    seasons.reduce<Record<string, number[]>>((acc, s) => {
-      if (s.status === "finished" && s.champion) (acc[s.champion] ??= []).push(s.year);
-      return acc;
-    }, {})
-  ).sort((a, b) => b[1].length - a[1].length);
+  const titles = Object.entries(getPlayerTitles(seasons, Infinity))
+    .map(([name, t]) => [name, t.years] as const)
+    .sort((a, b) => b[1].length - a[1].length);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pb-24 space-y-10 text-slate-900">

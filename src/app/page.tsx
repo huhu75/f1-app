@@ -13,6 +13,8 @@ import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, getSeasonPlayers, isFemale } f
 import ResultsEntry from "@/components/ResultsEntry";
 import CalendarManager from "@/components/CalendarManager";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import ChampionBadge from "@/components/ChampionBadge";
+import { getPlayerTitles } from "@/lib/titles";
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, LineChart, Line, Rectangle, type BarShapeProps } from 'recharts';
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -291,6 +293,8 @@ function Dashboard({
     }
   };
 
+  // Titres de champion vus depuis cette saison (rien tant qu'aucune saison n'est clôturée)
+  const titles = useMemo(() => getPlayerTitles(seasons, year), [seasons, year]);
   const champion = season.finalStandings?.[0] ?? null;
   const runnerUp = season.finalStandings?.[1] ?? null;
 
@@ -504,6 +508,7 @@ function Dashboard({
                     </div>
                   )}
                 </div>
+                <div className="-mt-2 empty:hidden"><ChampionBadge name={p.name} titles={titles[p.name]} /></div>
 
                 {/* 2. PRIORITÉ 1 : POINTS TOTAUX (Grand & Imposant) */}
                 <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 flex items-baseline justify-between">
@@ -689,6 +694,7 @@ function Dashboard({
                     <div className="flex items-center gap-2 sm:gap-3">
                       <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: getPlayerColor(p.name) }} />
                       <span className="truncate uppercase">{p.name}</span>
+                      <ChampionBadge name={p.name} titles={titles[p.name]} size="sm" />
                     </div>
                   </td>
                   {p.roundScores.map((s, sIdx) => (
@@ -997,6 +1003,7 @@ function Dashboard({
                       <div className="flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getPlayerColor(name) }} />
                         <span>{name}</span>
+                        <ChampionBadge name={name} titles={titles[name]} size="sm" />
                       </div>
                       {pred.betWon !== undefined ? (
                         <div className={`inline-flex items-center gap-1 text-[8px] font-black uppercase px-2 py-0.5 rounded-full border ${pred.betWon ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
@@ -1071,10 +1078,11 @@ function Dashboard({
               {/* Modal Header */}
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <div className="flex items-center gap-3 mb-1">
+                  <div className="flex flex-wrap items-center gap-3 mb-1">
                     <h3 className="text-3xl font-black uppercase tracking-tighter text-slate-900">
                       {selectedPlayerName}
                     </h3>
+                    <ChampionBadge name={selectedPlayerName} titles={titles[selectedPlayerName]} />
                     {playerStats?.profile && (
                       <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border flex items-center gap-1.5 shadow-xs ${playerStats.profile.badgeClass}`}>
                         <span>{playerStats.profile.icon}</span>

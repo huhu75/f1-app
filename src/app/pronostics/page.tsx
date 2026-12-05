@@ -8,6 +8,8 @@ import { useCalendar } from "@/hooks/useCalendar";
 import { useSeasons } from "@/hooks/useSeasons";
 import CalendarManager from "@/components/CalendarManager";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import ChampionBadge from "@/components/ChampionBadge";
+import { getPlayerTitles } from "@/lib/titles";
 import { storageService } from "@/lib/storage";
 import { DEFAULT_PLAYER, getSeasonPlayers } from "@/lib/players";
 import { motion, AnimatePresence } from "framer-motion";
@@ -15,8 +17,9 @@ import { motion, AnimatePresence } from "framer-motion";
 export default function Pronostics() {
   const positions = Array.from({ length: 10 }, (_, i) => i);
   // Les pronostics se font toujours sur la saison courante
-  const { currentSeason, isLoading: seasonsLoading } = useSeasons();
+  const { seasons, currentSeason, isLoading: seasonsLoading } = useSeasons();
   const year = currentSeason?.year ?? null;
+  const titles = year === null ? {} : getPlayerTitles(seasons, year);
   const teams = getTeams(year ?? new Date().getFullYear());
   const players = getSeasonPlayers(year ?? new Date().getFullYear());
   const { calendar, isLoading: calendarLoading, refresh: refreshCalendar } = useCalendar(year);
@@ -214,13 +217,14 @@ export default function Pronostics() {
               <button
                 key={player}
                 onClick={() => setCurrentPlayer(player)}
-                className={`flex-1 h-10 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${
+                className={`flex-1 h-10 inline-flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${
                   currentPlayer === player 
                     ? 'bg-white text-slate-900 shadow-sm border border-slate-200' 
                     : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
                 {player}
+                <ChampionBadge name={player} titles={titles[player]} size="sm" />
               </button>
             ))}
           </div>
