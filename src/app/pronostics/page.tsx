@@ -1,17 +1,28 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Check, Loader2, Zap, History, ChevronRight, ChevronUp, ChevronDown, Lock } from "lucide-react";
-import { teams2026, formatCountdown, getNextRaceFromList } from "@/lib/f1-data";
+import Link from "next/link";
+import { Check, Zap, History, ChevronRight, ChevronUp, ChevronDown, Lock, Trophy } from "lucide-react";
+import { getTeams, formatCountdown, getNextRaceFromList } from "@/lib/f1-data";
 import { useCalendar } from "@/hooks/useCalendar";
+import { useSeasons } from "@/hooks/useSeasons";
 import CalendarManager from "@/components/CalendarManager";
+import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import ChampionBadge from "@/components/ChampionBadge";
+import { getPlayerTitles } from "@/lib/titles";
 import { storageService } from "@/lib/storage";
-import { PLAYERS, DEFAULT_PLAYER } from "@/lib/players";
+import { DEFAULT_PLAYER, getSeasonPlayers } from "@/lib/players";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function Pronostics() {
   const positions = Array.from({ length: 10 }, (_, i) => i);
-  const { calendar, isLoading: calendarLoading, refresh: refreshCalendar } = useCalendar();
+  // Les pronostics se font toujours sur la saison courante
+  const { seasons, currentSeason, isLoading: seasonsLoading } = useSeasons();
+  const year = currentSeason?.year ?? null;
+  const titles = year === null ? {} : getPlayerTitles(seasons, year);
+  const teams = getTeams(year ?? new Date().getFullYear());
+  const players = getSeasonPlayers(year ?? new Date().getFullYear());
+  const { calendar, isLoading: calendarLoading, refresh: refreshCalendar } = useCalendar(year);
 
   const [qualiSelections, setQualiSelections] = useState<string[]>(Array(10).fill(""));
   const [raceSelections, setRaceSelections] = useState<string[]>(Array(10).fill(""));
@@ -58,8 +69,9 @@ export default function Pronostics() {
   }, [selectedRace]);
 
   useEffect(() => {
+    if (year === null) return;
     const loadData = async () => {
-      const all = await storageService.getAllPredictions();
+      const all = await storageService.getAllPredictions(year);
       const saved = all[selectedRound]?.[currentPlayer];
       if (saved) {
         setQualiSelections(saved.qualiPositions);
@@ -76,7 +88,7 @@ export default function Pronostics() {
       }
     };
     loadData();
-  }, [selectedRound, currentPlayer]);
+  }, [year, selectedRound, currentPlayer]);
 
   const handleQualiChange = (index: number, value: string) => {
     if (isQualiLocked) return;
@@ -115,10 +127,10 @@ export default function Pronostics() {
   };
 
   const handleSave = async () => {
-    if (isRaceLocked) return;
+    if (isRaceLocked || year === null) return;
     setIsSaving(true);
     try {
-      await storageService.savePrediction({
+      await storageService.savePrediction(year, {
         round: selectedRound,
         playerName: currentPlayer,
         qualiPositions: qualiSelections,
@@ -127,7 +139,7 @@ export default function Pronostics() {
         updatedAt: new Date().toISOString()
       });
       setShowSuccess(true);
-      const all = await storageService.getAllPredictions();
+      const all = await storageService.getAllPredictions(year);
       const saved = all[selectedRound]?.[currentPlayer];
       if (saved) {
         setEditCount(saved.editCount);
@@ -142,9 +154,38 @@ export default function Pronostics() {
     }
   };
 
-  if (calendarLoading || !selectedRace) return (
-    <div className="flex items-center justify-center min-h-screen">
-      <Loader2 className="w-8 h-8 text-slate-200 animate-spin" />
+  if (seasonsLoading) return <FullPageLoader label="Chargement..." />;
+  if (!currentSeason || year === null) return <NoSeasonNotice />;
+
+  if (currentSeason.status === "finished") return (
+    <div className="max-w-xl mx-auto min-h-[70vh] flex flex-col items-center justify-center text-center gap-5 px-6">
+      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center shadow-lg shadow-amber-200">
+        <Trophy className="w-8 h-8 text-white" />
+      </div>
+      <div className="space-y-2">
+        <h1 className="text-3xl font-black uppercase tracking-tighter text-slate-900">Saison {year} terminée</h1>
+        <p className="text-sm text-slate-500">
+          {currentSeason.champion ? <>Bravo à <strong className="text-slate-900">{currentSeason.champion}</strong> ! </> : null}
+          Les pronostics rouvriront avec la saison {year + 1}.
+        </p>
+      </div>
+      <Link
+        href="/"
+        className="h-12 px-8 rounded-xl bg-[#2b62e3] text-white text-[11px] font-black uppercase tracking-widest flex items-center hover:bg-[#1d4ed8] transition-colors"
+      >
+        Voir les résultats {year}
+      </Link>
+    </div>
+  );
+
+  if (calendarLoading) return <FullPageLoader label="Chargement..." />;
+
+  if (!selectedRace) return (
+    <div className="max-w-xl mx-auto min-h-[70vh] flex flex-col items-center justify-center text-center gap-3 px-6">
+      <h1 className="text-3xl font-black uppercase tracking-tighter text-slate-900">Saison {year}</h1>
+      <p className="text-sm text-slate-500">
+        Le calendrier {year} n&apos;est pas encore renseigné. Les pronostics ouvriront dès que les Grands Prix seront ajoutés.
+      </p>
     </div>
   );
 
@@ -165,24 +206,25 @@ export default function Pronostics() {
               Round {selectedRace.round}
             </div>
             <div className="px-3 py-1 bg-[#2b62e3] text-white text-[10px] font-black uppercase tracking-widest rounded-md shadow-lg shadow-blue-100">
-              F1 2026
+              F1 {year}
             </div>
           </div>
         </div>
 
         <div className="space-y-4 min-w-[240px]">
           <div className="flex gap-1 p-1 bg-slate-50 border border-slate-100 rounded-xl">
-            {PLAYERS.map(player => (
+            {players.map(player => (
               <button
                 key={player}
                 onClick={() => setCurrentPlayer(player)}
-                className={`flex-1 h-10 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${
+                className={`flex-1 h-10 inline-flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${
                   currentPlayer === player 
                     ? 'bg-white text-slate-900 shadow-sm border border-slate-200' 
                     : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
                 {player}
+                <ChampionBadge name={player} titles={titles[player]} size="sm" />
               </button>
             ))}
           </div>
@@ -202,7 +244,7 @@ export default function Pronostics() {
               </select>
               <ChevronRight className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2 rotate-90 pointer-events-none" />
             </div>
-            <CalendarManager onSaved={refreshCalendar} />
+            <CalendarManager season={year} onSaved={refreshCalendar} />
           </div>
         </div>
       </header>
@@ -342,7 +384,7 @@ export default function Pronostics() {
                     className={`w-full bg-white border border-slate-200 h-11 pl-3 sm:pl-4 pr-10 text-xs font-bold text-slate-700 rounded-xl outline-none appearance-none transition-all ${isQualiLocked ? 'cursor-not-allowed bg-slate-50' : 'focus:border-slate-400 cursor-pointer'}`}
                   >
                     <option value="">Pilote...</option>
-                    {teams2026.map((team) => (
+                    {teams.map((team) => (
                       <optgroup key={team.name} label={team.name} className="text-[10px] font-black uppercase tracking-widest">
                         {team.drivers.map(driver => (
                           <option key={driver} value={driver} disabled={qualiSelections.includes(driver) && qualiSelections[index] !== driver}>
@@ -419,7 +461,7 @@ export default function Pronostics() {
                     className={`w-full bg-white border border-slate-200 h-11 pl-3 sm:pl-4 pr-10 text-xs font-bold text-slate-700 rounded-xl outline-none appearance-none transition-all ${isRaceLocked ? 'cursor-not-allowed bg-slate-50' : 'focus:border-slate-400 cursor-pointer'}`}
                   >
                     <option value="">Pilote...</option>
-                    {teams2026.map((team) => (
+                    {teams.map((team) => (
                       <optgroup key={team.name} label={team.name} className="text-[10px] font-black uppercase tracking-widest">
                         {team.drivers.map(driver => (
                           <option key={driver} value={driver} disabled={raceSelections.includes(driver) && raceSelections[index] !== driver}>

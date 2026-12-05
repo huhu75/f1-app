@@ -6,11 +6,11 @@ import Link from "next/link";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "F1 2026 Friends",
-  description: "Pronostics F1 entre amis pour la saison 2026.",
+  title: "F1 Friends",
+  description: "Pronostics F1 entre amis, saison après saison.",
   appleWebApp: {
     capable: true,
-    title: "F1 2026",
+    title: "F1 Friends",
     statusBarStyle: "default",
   },
 };
@@ -32,18 +32,14 @@ export default function RootLayout({
             <div className="flex items-center gap-5 md:gap-10">
               <Link href="/" className="flex items-center space-x-2">
                 <span className="font-bold inline-block text-xl tracking-tight whitespace-nowrap">
-                  F1 2026
+                  F1 Friends
                 </span>
               </Link>
               <nav className="flex items-center gap-1 sm:gap-2 text-sm font-medium">
                 <Link href="/pronostics" className="px-2 py-3 transition-colors hover:text-black text-gray-500">Pronostics</Link>
                 <Link href="/" className="px-2 py-3 transition-colors hover:text-black text-gray-500">Résultats</Link>
+                <Link href="/palmares" className="px-2 py-3 transition-colors hover:text-black text-gray-500">Palmarès</Link>
               </nav>
-            </div>
-            <div className="ml-auto hidden sm:flex items-center space-x-4">
-              <div className="text-xs text-gray-500 font-mono bg-gray-100 px-2 py-1 rounded whitespace-nowrap">
-                Saison 2026
-              </div>
             </div>
           </div>
         </header>
