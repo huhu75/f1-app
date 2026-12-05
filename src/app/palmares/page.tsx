@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Trophy, ChevronRight } from "lucide-react";
+import { Trophy, ChevronRight, Play } from "lucide-react";
 import { useSeasons } from "@/hooks/useSeasons";
-import { getPlayerColor, isFemale } from "@/lib/players";
+import { getPlayerColor, getSeasonPlayers, isFemale, playerSlug } from "@/lib/players";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
 import { getPlayerTitles } from "@/lib/titles";
 
@@ -49,11 +49,11 @@ export default function Palmares() {
           const finished = s.status === "finished" && s.champion;
 
           return (
-            <Link
+            <div
               key={s.year}
-              href={href}
-              className="group block bg-white border border-slate-100 rounded-3xl p-5 sm:p-6 shadow-sm hover:shadow-lg hover:border-slate-200 transition-all"
+              className="bg-white border border-slate-100 rounded-3xl shadow-sm hover:shadow-lg hover:border-slate-200 transition-all overflow-hidden"
             >
+            <Link href={href} className="group block p-5 sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="text-3xl font-black tracking-tighter text-slate-200 tabular-nums group-hover:text-slate-300 transition-colors">
@@ -98,6 +98,24 @@ export default function Palmares() {
                 </ol>
               )}
             </Link>
+              {finished && (
+                <div className="flex flex-wrap items-center gap-2 px-5 sm:px-6 py-3 bg-slate-900 text-white">
+                  <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.2em] text-white/50 mr-1">
+                    <Play className="w-3 h-3 fill-white/50" /> Wrapped
+                  </span>
+                  {getSeasonPlayers(s.year).map((p) => (
+                    <Link
+                      key={p}
+                      href={`/wrapped/${s.year}/${playerSlug(p)}`}
+                      className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 transition-colors flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest"
+                    >
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: getPlayerColor(p) }} />
+                      {p}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           );
         })}
       </section>

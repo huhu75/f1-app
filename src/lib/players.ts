@@ -21,6 +21,9 @@ export const PLAYERS: string[] = PLAYER_CONFIG.map((p) => p.name);
 
 export const DEFAULT_PLAYER = PLAYERS[0];
 
+/** Clé localStorage du joueur mémorisé sur cet appareil (réactions, Wrapped). */
+export const ACTIVE_PLAYER_STORAGE_KEY = "f1_active_player";
+
 /** Joueurs inscrits à une saison donnée. */
 export const getSeasonPlayers = (season: number): string[] =>
   PLAYER_CONFIG.filter((p) => (p.since ?? 0) <= season).map((p) => p.name);

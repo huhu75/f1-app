@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Trophy, Flag, Info, Target, Zap, ChevronRight, ChevronLeft, Gauge, Timer, MessageSquare, Lock, RotateCcw } from "lucide-react";
+import { Trophy, Flag, Info, Target, Zap, ChevronRight, ChevronLeft, Gauge, Timer, MessageSquare, Lock, RotateCcw, Play } from "lucide-react";
 import { getNextRaceFromList } from "@/lib/f1-data";
 import { useCalendar } from "@/hooks/useCalendar";
 import { useSeasons } from "@/hooks/useSeasons";
 import { storageService, Season } from "@/lib/storage";
 import { computeSeasonStats, toFinalStandings, PredictionsByRound, ResultsByRound } from "@/lib/scoring";
-import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, getSeasonPlayers, isFemale, playerSlug } from "@/lib/players";
+import { PLAYERS, DEFAULT_PLAYER, ACTIVE_PLAYER_STORAGE_KEY, getPlayerColor, getSeasonPlayers, isFemale, playerSlug } from "@/lib/players";
+import WrappedAutoOpen from "@/components/wrapped/WrappedAutoOpen";
 import ResultsEntry from "@/components/ResultsEntry";
 import CalendarManager from "@/components/CalendarManager";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
@@ -129,13 +130,17 @@ function SeasonRouter() {
 
   // La clé remet à zéro tout l'état de la page quand on change de saison
   return (
-    <Dashboard
-      key={season.year}
-      season={season}
-      seasons={seasons}
-      currentYear={currentSeason.year}
-      onSeasonUpdated={refresh}
-    />
+    <>
+      {/* Wrapped proposé une fois après la clôture, à l'arrivée sur l'accueil */}
+      {!searchParams.get("saison") && <WrappedAutoOpen seasons={seasons} />}
+      <Dashboard
+        key={season.year}
+        season={season}
+        seasons={seasons}
+        currentYear={currentSeason.year}
+        onSeasonUpdated={refresh}
+      />
+    </>
   );
 }
 
@@ -182,7 +187,7 @@ function Dashboard({
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("f1_active_player");
+      const saved = localStorage.getItem(ACTIVE_PLAYER_STORAGE_KEY);
       if (saved && PLAYERS.includes(saved)) {
         setActivePlayer(saved);
       }
@@ -192,7 +197,7 @@ function Dashboard({
   const changeActivePlayer = (name: string) => {
     setActivePlayer(name);
     if (typeof window !== "undefined") {
-      localStorage.setItem("f1_active_player", name);
+      localStorage.setItem(ACTIVE_PLAYER_STORAGE_KEY, name);
     }
   };
 
@@ -1125,6 +1130,14 @@ function Dashboard({
                     <p className="text-xs text-slate-500 italic mt-1.5 font-medium">
                       « {playerStats.profile.description} »
                     </p>
+                  )}
+                  {isFinished && (
+                    <Link
+                      href={`/wrapped/${year}/${playerSlug(selectedPlayerName)}`}
+                      className="mt-3 inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-colors"
+                    >
+                      <Play className="w-3 h-3 fill-white" /> Voir son Wrapped {year}
+                    </Link>
                   )}
                 </div>
                 <button 

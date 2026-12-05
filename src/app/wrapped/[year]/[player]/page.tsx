@@ -13,6 +13,7 @@ import { getSeasonPlayers, playerSlug } from "@/lib/players";
 import StoryPlayer from "@/components/wrapped/StoryPlayer";
 import { buildStories } from "@/components/wrapped/slides";
 import { FullPageLoader } from "@/components/PageState";
+import { wrappedSeenKey } from "@/components/wrapped/WrappedAutoOpen";
 
 export default function WrappedPage() {
   return (
@@ -46,6 +47,10 @@ function Wrapped() {
     Promise.all([storageService.getAllPredictions(year), storageService.getRaceResults(year)]).then(([predictions, results]) =>
       setData({ predictions, results })
     );
+  }, [season, year]);
+
+  useEffect(() => {
+    if (season?.status === "finished") localStorage.setItem(wrappedSeenKey(year), "1");
   }, [season, year]);
 
   const wrapped = useMemo(
