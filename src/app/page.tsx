@@ -9,7 +9,7 @@ import { useCalendar } from "@/hooks/useCalendar";
 import { useSeasons } from "@/hooks/useSeasons";
 import { storageService, Season } from "@/lib/storage";
 import { computeSeasonStats, toFinalStandings, PredictionsByRound, ResultsByRound } from "@/lib/scoring";
-import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, getSeasonPlayers, isFemale } from "@/lib/players";
+import { PLAYERS, DEFAULT_PLAYER, getPlayerColor, getSeasonPlayers, isFemale, playerSlug } from "@/lib/players";
 import ResultsEntry from "@/components/ResultsEntry";
 import CalendarManager from "@/components/CalendarManager";
 import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
@@ -445,6 +445,34 @@ function Dashboard({
                 <RotateCcw className="w-3 h-3" /> Rouvrir la saison
               </button>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* WRAPPED DE FIN DE SAISON (après la clôture) */}
+      {isFinished && (
+        <section className="rounded-3xl bg-slate-900 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden relative">
+          <div
+            aria-hidden
+            className="absolute right-0 top-0 bottom-0 w-24 opacity-10"
+            style={{ backgroundImage: "repeating-conic-gradient(#fff 0 25%, transparent 0 50%)", backgroundSize: "16px 16px" }}
+          />
+          <div className="relative">
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/50 mb-1">Wrapped {year}</p>
+            <p className="text-lg font-black uppercase tracking-tight">Ta saison en stories</p>
+            <p className="text-xs text-white/60 mt-1">Coups de génie, gros fails et course au titre : à voir sur téléphone.</p>
+          </div>
+          <div className="relative flex flex-wrap gap-2">
+            {players.map(name => (
+              <Link
+                key={name}
+                href={`/wrapped/${year}/${playerSlug(name)}`}
+                className="h-10 px-4 rounded-xl text-[11px] font-black uppercase tracking-widest flex items-center gap-2 bg-white/10 hover:bg-white/20 transition-colors"
+              >
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: getPlayerColor(name) }} />
+                {name}
+              </Link>
+            ))}
           </div>
         </section>
       )}

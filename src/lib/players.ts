@@ -32,3 +32,7 @@ const findPlayer = (name: string) => PLAYER_CONFIG.find((p) => p.name === name);
 export const getPlayerColor = (name: string): string => findPlayer(name)?.color ?? FALLBACK_COLOR;
 
 export const isFemale = (name: string): boolean => findPlayer(name)?.female ?? false;
+
+/** Identifiant d'URL d'un joueur : « François » → « francois ». */
+export const playerSlug = (name: string): string =>
+  name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");

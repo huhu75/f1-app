@@ -6,7 +6,7 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
 
 ## 🛠️ Technologies Utilisées
 
-- **Frontend** : Next.js (React), Tailwind CSS, Framer Motion, Recharts
+- **Frontend** : Next.js (React), Tailwind CSS, Framer Motion, Recharts, canvas-confetti, html-to-image
 - **Backend & Base de Données** : Supabase (PostgreSQL)
 
 ## 🚀 Installation locale
@@ -43,6 +43,7 @@ Toutes les données (calendrier, pronostics, résultats) sont rangées par saiso
 
 - **Clôturer une saison** : une fois la dernière course partie et tous les résultats saisis, un bouton « Clôturer la saison » apparaît sur la page Résultats. Il sacre le premier du classement et fige le classement final dans `seasons`. La saison passe en lecture seule (plus de saisie de pronos, de résultats ni de réactions). Un lien « Rouvrir la saison » permet d'annuler une clôture faite par erreur.
 - **Badge de champion** : après la clôture, le champion reçoit un badge doré à côté de son nom (classement, fiche joueur, matrice, paris, sélecteur des pronostics). Les titres s'additionnent d'une saison à l'autre (« 2 titres »), et le champion en titre porte la mention « Tenant du titre » pendant la saison suivante. Une saison passée n'affiche que les titres gagnés jusqu'à elle. Aucun badge tant qu'aucune saison n'est clôturée.
+- **Wrapped de fin de saison** : après la clôture, la page Résultats propose le Wrapped de chaque joueur (`/wrapped/2026/carole`), un récap en stories animées (coup de génie, plus gros fail, chouchou, couronne, course au titre…) qui se termine par une carte à partager. Les slides sont choisies automatiquement à partir des données (voir [`src/lib/wrapped.ts`](src/lib/wrapped.ts)). Avant la clôture, `?apercu=1` à la fin de l'adresse permet de le voir avec les chiffres provisoires.
 - **Départage** en cas d'égalité de points : le plus de placements exacts, puis le plus de paris gagnés (voir [`src/lib/scoring.ts`](src/lib/scoring.ts)).
 - **Lancer une nouvelle saison** :
   1. Ajouter la grille des pilotes de l'année dans `TEAMS_BY_SEASON` ([`src/lib/f1-data.ts`](src/lib/f1-data.ts)). Sans grille déclarée, l'app reprend la plus récente.
@@ -68,6 +69,8 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 - Nouvelle page Palmarès : champions de chaque saison, podiums et nombre de titres par joueur.
 - Badge de champion à côté du nom, pour chaque saison clôturée (titres cumulés et mention « Tenant du titre » la saison suivante).
 - Le trophée à côté du 1er du classement n'apparaît plus qu'une fois la saison clôturée (avant, il marquait le leader provisoire).
+- Wrapped de fin de saison : récap de chaque joueur en 15 stories animées, accessible depuis la page Résultats après la clôture, avec une carte finale à partager en image.
+- Dépendances : ajout de `canvas-confetti` (confettis) et `html-to-image` (export de la carte du Wrapped).
 - Départage des égalités au classement : placements exacts, puis paris gagnés.
 - Correctif : un pari pas encore validé n'apparaît plus comme « Perdu » et ne compte plus dans le taux de réussite.
 - Maintenance : calcul des points regroupé dans `src/lib/scoring.ts` (au lieu de trois copies), le tableau de bord charge les données une seule fois.
