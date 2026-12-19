@@ -136,7 +136,6 @@ export default function Pronostics() {
         qualiPositions: qualiSelections,
         racePositions: raceSelections,
         specialBet: specialBet,
-        updatedAt: new Date().toISOString()
       });
       setShowSuccess(true);
       const all = await storageService.getAllPredictions(year);

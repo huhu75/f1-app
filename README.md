@@ -64,6 +64,7 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 
 ### 2026-12-19
 
+- Maintenance : suppression des images inutilisées du template Next.js (`public/*.svg`, `hero-bg.png`) et de calculs jamais affichés (pilotes favoris, nombre de GP joués exposé dans les stats, date envoyée en double à l'enregistrement d'un prono).
 - Égalité de points : les joueurs partagent le rang, et les 1ers ex aequo sont tous sacrés champions (badge, Palmarès, Wrapped). La saison 2026 compte donc deux champions, François et Carole.
 - Quand la base ne répond pas (réseau coupé, bloqueur de pubs ou protection anti-pistage du navigateur), l'app affiche « Connexion impossible » avec l'erreur et un bouton Réessayer, au lieu de demander à tort de lancer la migration des saisons.
 
