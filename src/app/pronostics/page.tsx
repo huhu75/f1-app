@@ -7,9 +7,9 @@ import { getTeams, formatCountdown, getNextRaceFromList } from "@/lib/f1-data";
 import { useCalendar } from "@/hooks/useCalendar";
 import { useSeasons } from "@/hooks/useSeasons";
 import CalendarManager from "@/components/CalendarManager";
-import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import { FullPageLoader, LoadErrorNotice, NoSeasonNotice } from "@/components/PageState";
 import ChampionBadge from "@/components/ChampionBadge";
-import { getPlayerTitles } from "@/lib/titles";
+import { getPlayerTitles, joinNames } from "@/lib/titles";
 import { storageService } from "@/lib/storage";
 import { DEFAULT_PLAYER, getSeasonPlayers } from "@/lib/players";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,7 +17,7 @@ import { motion, AnimatePresence } from "framer-motion";
 export default function Pronostics() {
   const positions = Array.from({ length: 10 }, (_, i) => i);
   // Les pronostics se font toujours sur la saison courante
-  const { seasons, currentSeason, isLoading: seasonsLoading } = useSeasons();
+  const { seasons, currentSeason, isLoading: seasonsLoading, error: seasonsError, retry: retrySeasons } = useSeasons();
   const year = currentSeason?.year ?? null;
   const titles = year === null ? {} : getPlayerTitles(seasons, year);
   const teams = getTeams(year ?? new Date().getFullYear());
@@ -155,6 +155,7 @@ export default function Pronostics() {
   };
 
   if (seasonsLoading) return <FullPageLoader label="Chargement..." />;
+  if (seasonsError && !currentSeason) return <LoadErrorNotice error={seasonsError} onRetry={retrySeasons} />;
   if (!currentSeason || year === null) return <NoSeasonNotice />;
 
   if (currentSeason.status === "finished") return (
@@ -165,7 +166,7 @@ export default function Pronostics() {
       <div className="space-y-2">
         <h1 className="text-3xl font-black uppercase tracking-tighter text-slate-900">Saison {year} terminée</h1>
         <p className="text-sm text-slate-500">
-          {currentSeason.champion ? <>Bravo à <strong className="text-slate-900">{currentSeason.champion}</strong> ! </> : null}
+          {currentSeason.champions.length > 0 ? <>Bravo à <strong className="text-slate-900">{joinNames(currentSeason.champions)}</strong> ! </> : null}
           Les pronostics rouvriront avec la saison {year + 1}.
         </p>
       </div>

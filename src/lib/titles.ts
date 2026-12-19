@@ -1,3 +1,4 @@
+import { isFemale } from "./players";
 import type { Season } from "./storage";
 
 /**
@@ -19,20 +20,31 @@ export interface PlayerTitles {
  */
 export function getPlayerTitles(seasons: Season[], viewedYear: number): Record<string, PlayerTitles> {
   const finished = seasons
-    .filter((s) => s.status === "finished" && s.champion && s.year <= viewedYear)
+    .filter((s) => s.status === "finished" && s.champions.length > 0 && s.year <= viewedYear)
     .sort((a, b) => a.year - b.year);
 
   const titles: Record<string, PlayerTitles> = {};
   for (const s of finished) {
-    (titles[s.champion!] ??= { years: [], defending: false }).years.push(s.year);
+    for (const name of s.champions) (titles[name] ??= { years: [], defending: false }).years.push(s.year);
   }
 
   // Tenant du titre : uniquement pendant une saison en cours
   const viewed = seasons.find((s) => s.year === viewedYear);
   const lastBefore = finished.filter((s) => s.year < viewedYear).at(-1);
-  if (viewed?.status === "active" && lastBefore?.champion) {
-    titles[lastBefore.champion].defending = true;
+  if (viewed?.status === "active" && lastBefore) {
+    for (const name of lastBefore.champions) titles[name].defending = true;
   }
 
   return titles;
+}
+
+/** « Champion », « Championne », « Champions » ou « Championnes » selon les titrés. */
+export function championLabel(names: string[]): string {
+  const allFemale = names.length > 0 && names.every(isFemale);
+  return (allFemale ? "Championne" : "Champion") + (names.length > 1 ? "s" : "");
+}
+
+/** « François », « François et Carole », « A, B et C ». */
+export function joinNames(names: string[]): string {
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
 }

@@ -13,9 +13,9 @@ import { PLAYERS, DEFAULT_PLAYER, ACTIVE_PLAYER_STORAGE_KEY, getPlayerColor, get
 import WrappedAutoOpen from "@/components/wrapped/WrappedAutoOpen";
 import ResultsEntry from "@/components/ResultsEntry";
 import CalendarManager from "@/components/CalendarManager";
-import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
+import { FullPageLoader, LoadErrorNotice, NoSeasonNotice } from "@/components/PageState";
 import ChampionBadge from "@/components/ChampionBadge";
-import { getPlayerTitles } from "@/lib/titles";
+import { getPlayerTitles, championLabel, joinNames } from "@/lib/titles";
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, LineChart, Line, Rectangle, type BarShapeProps } from 'recharts';
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -120,9 +120,10 @@ export default function DashboardPage() {
 /** Choisit la saison affichée : `?saison=AAAA` si elle existe, sinon la saison courante. */
 function SeasonRouter() {
   const searchParams = useSearchParams();
-  const { seasons, currentSeason, isLoading, refresh } = useSeasons();
+  const { seasons, currentSeason, isLoading, error, refresh, retry } = useSeasons();
 
   if (isLoading) return <FullPageLoader />;
+  if (error && !currentSeason) return <LoadErrorNotice error={error} onRetry={retry} />;
   if (!currentSeason) return <NoSeasonNotice />;
 
   const requested = Number(searchParams.get("saison"));
@@ -269,10 +270,15 @@ function Dashboard({
   const [isClosing, setIsClosing] = useState(false);
 
   const handleCloseSeason = async () => {
-    const leader = standings[0];
-    if (!leader) return;
+    const leaders = standings.filter((p) => p.rank === 1);
+    if (!leaders.length) return;
+    const names = leaders.map((p) => p.name);
+    const crowned =
+      names.length > 1
+        ? `${joinNames(names)} seront sacré${names.every(isFemale) ? "es" : "s"} ${championLabel(names).toLowerCase()} ex aequo`
+        : `${names[0]} sera sacré${isFemale(names[0]) ? "e" : ""} ${championLabel(names).toLowerCase()}`;
     const ok = window.confirm(
-      `Clôturer la saison ${year} ?\n\n${leader.name} sera sacré${isFemale(leader.name) ? "e" : ""} champion${isFemale(leader.name) ? "ne" : ""} avec ${leader.points} pts. Le classement final sera figé et la saison passera en lecture seule.`
+      `Clôturer la saison ${year} ?\n\n${crowned} avec ${leaders[0].points} pts. Le classement final sera figé et la saison passera en lecture seule.`
     );
     if (!ok) return;
     setIsClosing(true);
@@ -300,8 +306,10 @@ function Dashboard({
 
   // Titres de champion vus depuis cette saison (rien tant qu'aucune saison n'est clôturée)
   const titles = useMemo(() => getPlayerTitles(seasons, year), [seasons, year]);
-  const champion = season.finalStandings?.[0] ?? null;
-  const runnerUp = season.finalStandings?.[1] ?? null;
+  const champions = season.finalStandings?.filter((p) => p.rank === 1) ?? [];
+  const champion = champions[0] ?? null;
+  const runnerUp = season.finalStandings?.find((p) => p.rank > 1) ?? null;
+  const championNames = champions.map((p) => p.name);
 
   // Winners by session
   const qualiChamp = [...standings].sort((a, b) => b.qualiPoints - a.qualiPoints)[0];
@@ -423,20 +431,21 @@ function Dashboard({
               </div>
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-700/70 mb-1">
-                  {isFemale(champion.name) ? "Championne" : "Champion"} {year}
+                  {championLabel(championNames)} {year}
                 </p>
-                <p className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-slate-900">{champion.name}</p>
+                <p className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-slate-900">{joinNames(championNames)}</p>
                 <p className="text-xs font-bold text-amber-800/80 mt-1">
                   {champion.points} pts
-                  {runnerUp && ` • ${champion.points - runnerUp.points === 0 ? "à égalité avec" : `${champion.points - runnerUp.points} pt${champion.points - runnerUp.points > 1 ? "s" : ""} devant`} ${runnerUp.name}`}
+                  {champions.length > 1 && " • ex aequo"}
+                  {runnerUp && ` • ${champion.points - runnerUp.points} pt${champion.points - runnerUp.points > 1 ? "s" : ""} devant ${runnerUp.name}`}
                 </p>
               </div>
             </div>
             <div className="flex flex-col items-start sm:items-end gap-2">
               <div className="flex gap-2">
-                {season.finalStandings?.slice(1, 3).map(p => (
+                {season.finalStandings?.filter((p) => p.rank > 1 && p.rank <= 3).map(p => (
                   <div key={p.name} className="px-3 py-2 bg-white/80 border border-amber-100 rounded-xl text-center">
-                    <div className="text-[8px] font-black uppercase tracking-widest text-slate-400">{p.rank === 2 ? "2e" : "3e"}</div>
+                    <div className="text-[8px] font-black uppercase tracking-widest text-slate-400">{p.rank}e</div>
                     <div className="text-[11px] font-black uppercase text-slate-800">{p.name}</div>
                     <div className="text-[10px] font-bold text-slate-500 tabular-nums">{p.points} pts</div>
                   </div>
@@ -489,7 +498,7 @@ function Dashboard({
             <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/50 mb-1">Drapeau à damier</p>
             <p className="text-lg font-black uppercase tracking-tight">Tous les GP {year} sont terminés</p>
             <p className="text-xs text-white/60 mt-1">
-              Clôturer la saison sacre {standings[0]?.name} et fige le classement final.
+              Clôturer la saison sacre {joinNames(standings.filter((p) => p.rank === 1).map((p) => p.name))} et fige le classement final.
             </p>
           </div>
           <button
@@ -506,9 +515,9 @@ function Dashboard({
 
       {/* STATS OVERVIEW */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {standings.map((p, i) => {
+        {standings.map((p) => {
           const female = isFemale(p.name);
-          const rankLabel = i === 0 ? (female ? "1ère" : "1er") : `${i + 1}e`;
+          const rankLabel = p.rank === 1 ? (female ? "1ère" : "1er") : `${p.rank}e`;
           
           return (
             <button 
@@ -529,7 +538,7 @@ function Dashboard({
                       <span className="text-[11px] font-black text-slate-400 group-hover:text-slate-600 transition-colors uppercase">
                         {rankLabel}
                       </span>
-                      {i === 0 && isFinished && <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-500 inline" />}
+                      {p.rank === 1 && isFinished && <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-500 inline" />}
                     </div>
                     <p className="text-xl font-black text-slate-900 uppercase tracking-tight">{p.name}</p>
                   </div>

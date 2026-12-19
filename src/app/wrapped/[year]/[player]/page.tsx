@@ -12,7 +12,7 @@ import { computeSeasonWrapped } from "@/lib/wrapped";
 import { getSeasonPlayers, playerSlug } from "@/lib/players";
 import StoryPlayer from "@/components/wrapped/StoryPlayer";
 import { buildStories } from "@/components/wrapped/slides";
-import { FullPageLoader } from "@/components/PageState";
+import { FullPageLoader, LoadErrorNotice } from "@/components/PageState";
 import { wrappedSeenKey } from "@/components/wrapped/WrappedAutoOpen";
 
 export default function WrappedPage() {
@@ -36,7 +36,7 @@ function Wrapped() {
   const players = useMemo(() => getSeasonPlayers(year), [year]);
   const name = players.find((p) => playerSlug(p) === params.player) ?? null;
 
-  const { seasons, currentSeason, isLoading: seasonsLoading } = useSeasons();
+  const { seasons, currentSeason, isLoading: seasonsLoading, error: seasonsError, retry: retrySeasons } = useSeasons();
   const season = seasons.find((s) => s.year === year) ?? null;
   const { calendar, isLoading: calendarLoading } = useCalendar(season ? year : null);
   const [data, setData] = useState<{ predictions: PredictionsByRound; results: ResultsByRound } | null>(null);
@@ -61,6 +61,8 @@ function Wrapped() {
   const close = () => router.push(currentSeason && year !== currentSeason.year ? `/?saison=${year}` : "/");
 
   if (seasonsLoading || (season && (calendarLoading || !data))) return <FullPageLoader label="Chauffage des pneus..." />;
+
+  if (seasonsError && !seasons.length) return <LoadErrorNotice error={seasonsError} onRetry={retrySeasons} />;
 
   if (!season || !name) {
     return (

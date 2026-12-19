@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { FinalStanding, PredictionsByRound, ResultsByRound } from "./scoring";
+import { sharedRanks, type FinalStanding, type PredictionsByRound, type ResultsByRound } from "./scoring";
 
 /**
  * Accès à Supabase : lecture et écriture des pronostics, résultats et saisons.
@@ -39,7 +39,8 @@ export interface RaceResult {
 export interface Season {
   year: number;
   status: "active" | "finished";
-  champion: string | null;
+  /** Champions de la saison clôturée : plusieurs en cas d'égalité de points, vide sinon. */
+  champions: string[];
   finalStandings: FinalStanding[] | null;
   finishedAt: string | null;
 }
@@ -47,7 +48,11 @@ export interface Season {
 export const storageService = {
   // ─── Saisons ────────────────────────────────────────────────────────────────
 
-  /** Toutes les saisons, la plus récente en premier. */
+  /**
+   * Toutes les saisons, la plus récente en premier.
+   * Une table absente donne une liste vide (migration à lancer) ; toute autre
+   * erreur (réseau coupé, requête bloquée par une extension…) est levée.
+   */
   async getSeasons(): Promise<Season[]> {
     const { data, error } = await supabase
       .from("seasons")
@@ -55,20 +60,40 @@ export const storageService = {
       .order("year", { ascending: false });
 
     if (error) {
+      // 42P01 : table inconnue de Postgres ; PGRST205 : table absente du cache de l'API
+      if (error.code === "42P01" || error.code === "PGRST205") return [];
       console.error("Error fetching seasons:", error);
-      return [];
+      throw new Error(error.message || "Impossible de joindre la base de données");
     }
 
-    return (data ?? []).map((row) => ({
-      year: row.year,
-      status: row.status,
-      champion: row.champion,
-      finalStandings: row.final_standings,
-      finishedAt: row.finished_at,
-    }));
+    return (data ?? []).map((row) => {
+      // Rangs recalculés depuis les points : les ex aequo partagent le rang (et le titre),
+      // y compris pour les saisons clôturées avant cette règle.
+      const raw: FinalStanding[] | null = row.final_standings;
+      const ranks = raw ? sharedRanks(raw) : [];
+      const finalStandings = raw?.map((p, i) => ({ ...p, rank: ranks[i] })) ?? null;
+      const champions =
+        row.status !== "finished"
+          ? []
+          : finalStandings
+            ? finalStandings.filter((p) => p.rank === 1).map((p) => p.name)
+            : row.champion
+              ? [row.champion]
+              : [];
+      return {
+        year: row.year,
+        status: row.status,
+        champions,
+        finalStandings,
+        finishedAt: row.finished_at,
+      };
+    });
   },
 
-  /** Clôture la saison : le champion et le classement final sont figés. */
+  /**
+   * Clôture la saison : le classement final est figé. Les champions s'en déduisent
+   * (tous les 1ers ex aequo) ; la colonne `champion` ne garde que le premier, pour mémoire.
+   */
   async closeSeason(year: number, finalStandings: FinalStanding[]): Promise<void> {
     const { error } = await supabase
       .from("seasons")
