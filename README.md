@@ -44,7 +44,7 @@ Toutes les données (calendrier, pronostics, résultats) sont rangées par saiso
 - **Clôturer une saison** : une fois la dernière course partie et tous les résultats saisis, un bouton « Clôturer la saison » apparaît sur la page Résultats. Il sacre le premier du classement et fige le classement final dans `seasons`. La saison passe en lecture seule (plus de saisie de pronos, de résultats ni de réactions). Un lien « Rouvrir la saison » permet d'annuler une clôture faite par erreur.
 - **Badge de champion** : après la clôture, le champion reçoit un badge doré à côté de son nom (classement, fiche joueur, matrice, paris, sélecteur des pronostics). Les titres s'additionnent d'une saison à l'autre (« 2 titres »), et le champion en titre porte la mention « Tenant du titre » pendant la saison suivante. Une saison passée n'affiche que les titres gagnés jusqu'à elle. Aucun badge tant qu'aucune saison n'est clôturée.
 - **Wrapped de fin de saison** : après la clôture, le Wrapped de chaque joueur (`/wrapped/2026/carole`) est accessible depuis la page Résultats, le Palmarès et la fiche du joueur. La première visite de l'accueil après la clôture l'ouvre automatiquement (une fois par appareil) : directement celui du joueur mémorisé, sinon une fenêtre demande « Qui es-tu ? ». C'est un récap en stories animées (coup de génie, plus gros fail, chouchou, couronne, course au titre…) qui se termine par une carte à partager. Les slides sont choisies automatiquement à partir des données (voir [`src/lib/wrapped.ts`](src/lib/wrapped.ts)). Avant la clôture, `?apercu=1` à la fin de l'adresse permet de le voir avec les chiffres provisoires.
-- **Départage** en cas d'égalité de points : le plus de placements exacts, puis le plus de paris gagnés (voir [`src/lib/scoring.ts`](src/lib/scoring.ts)).
+- **Égalité de points** : les joueurs sont ex aequo et partagent le rang ; à la clôture, tous les 1ers sont sacrés co-champions et reçoivent le titre. Les placements exacts, puis les paris gagnés, ne servent qu'à ordonner l'affichage (voir [`src/lib/scoring.ts`](src/lib/scoring.ts)).
 - **Lancer une nouvelle saison** :
   1. Ajouter la grille des pilotes de l'année dans `TEAMS_BY_SEASON` ([`src/lib/f1-data.ts`](src/lib/f1-data.ts)). Sans grille déclarée, l'app reprend la plus récente.
   2. Dans le SQL Editor de Supabase, créer la saison puis son calendrier :
@@ -61,6 +61,11 @@ Toutes les données (calendrier, pronostics, résultats) sont rangées par saiso
 La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/lib/players.ts`](src/lib/players.ts) : c'est le seul fichier à modifier pour ajouter un joueur. Un joueur qui arrive en cours de route reçoit `since: 2027` (sa première saison) : il n'apparaît pas dans les saisons précédentes. Pour en renommer un, pensez aussi à mettre à jour `player_name` dans la table `predictions`, sinon ses anciens pronostics ne lui seront plus rattachés.
 
 ## 📝 Évolutions
+
+### 2026-12-19
+
+- Égalité de points : les joueurs partagent le rang, et les 1ers ex aequo sont tous sacrés champions (badge, Palmarès, Wrapped). La saison 2026 compte donc deux champions, François et Carole.
+- Quand la base ne répond pas (réseau coupé, bloqueur de pubs ou protection anti-pistage du navigateur), l'app affiche « Connexion impossible » avec l'erreur et un bouton Réessayer, au lieu de demander à tort de lancer la migration des saisons.
 
 ### 2026-12-05
 

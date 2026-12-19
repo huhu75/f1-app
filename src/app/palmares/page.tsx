@@ -4,13 +4,14 @@ import Link from "next/link";
 import { Trophy, ChevronRight, Play } from "lucide-react";
 import { useSeasons } from "@/hooks/useSeasons";
 import { getPlayerColor, getSeasonPlayers, isFemale, playerSlug } from "@/lib/players";
-import { FullPageLoader, NoSeasonNotice } from "@/components/PageState";
-import { getPlayerTitles } from "@/lib/titles";
+import { FullPageLoader, LoadErrorNotice, NoSeasonNotice } from "@/components/PageState";
+import { getPlayerTitles, championLabel, joinNames } from "@/lib/titles";
 
 export default function Palmares() {
-  const { seasons, currentSeason, isLoading } = useSeasons();
+  const { seasons, currentSeason, isLoading, error, retry } = useSeasons();
 
   if (isLoading) return <FullPageLoader label="Chargement..." />;
+  if (error && !currentSeason) return <LoadErrorNotice error={error} onRetry={retry} />;
   if (!currentSeason) return <NoSeasonNotice />;
 
   // Nombre de titres par joueur, du plus titré au moins titré
@@ -46,7 +47,7 @@ export default function Palmares() {
         {seasons.map((s) => {
           const podium = s.finalStandings?.slice(0, 3) ?? [];
           const href = s.year === currentSeason.year ? "/" : `/?saison=${s.year}`;
-          const finished = s.status === "finished" && s.champion;
+          const finished = s.status === "finished" && s.champions.length > 0;
 
           return (
             <div
@@ -62,11 +63,11 @@ export default function Palmares() {
                   {finished ? (
                     <div className="min-w-0">
                       <p className="text-[9px] font-black uppercase tracking-widest text-amber-600">
-                        {isFemale(s.champion!) ? "Championne" : "Champion"}
+                        {championLabel(s.champions)}
                       </p>
                       <p className="text-xl font-black uppercase tracking-tight truncate flex items-center gap-2">
                         <Trophy className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
-                        {s.champion}
+                        {joinNames(s.champions)}
                       </p>
                     </div>
                   ) : (

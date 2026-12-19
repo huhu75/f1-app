@@ -4,7 +4,8 @@
  * utilisé par le classement, la courbe, la matrice, les fiches joueurs et la clôture.
  *
  * Barème : 1 pt par pilote placé exactement (qualifs et course), 2 pts par pari spécial gagné.
- * Départage en cas d'égalité : placements exacts, puis paris gagnés.
+ * Égalité de points : même rang (ex aequo, co-champions en fin de saison). Les placements
+ * exacts, puis les paris gagnés, ne servent qu'à ordonner l'affichage des ex aequo.
  */
 
 import { isFemale } from "./players";
@@ -257,19 +258,24 @@ export function computeSeasonStats(
   const maxQuali = Math.max(...raw.map((p) => p.qualiPoints), 0);
   const maxNear = Math.max(...raw.map((p) => p.nearMissCount), 0);
 
+  const ranks = sharedRanks(raw);
   const ranked = raw.map((p, i) => {
     const isLeader = i === 0;
     const isBestQuali = !isLeader && p.qualiPoints === maxQuali;
     const isBestNear = !isLeader && !isBestQuali && (p.nearMissCount === maxNear || p.nearMissCount >= 45);
     return {
       ...p,
-      rank: i + 1,
+      rank: ranks[i],
       profile: getPlayerFlairProfile(p.name, p, { isLeader, isBestQuali, isBestNear }),
     };
   });
 
   return { rounds, players: ranked };
 }
+
+/** Rang de chaque joueur : 1 + le nombre de joueurs qui ont strictement plus de points. */
+export const sharedRanks = (players: { points: number }[]): number[] =>
+  players.map((p) => 1 + players.filter((q) => q.points > p.points).length);
 
 export const toFinalStandings = (stats: SeasonStats): FinalStanding[] =>
   stats.players.map((p) => ({
