@@ -120,7 +120,8 @@ export const storageService = {
 
   // ─── Pronostics ─────────────────────────────────────────────────────────────
 
-  async savePrediction(season: number, prediction: Omit<Prediction, "editCount" | "history">): Promise<void> {
+  /** Enregistre un pronostic ; la date de mise à jour et l'historique sont calculés ici. */
+  async savePrediction(season: number, prediction: Omit<Prediction, "editCount" | "history" | "updatedAt">): Promise<void> {
     // 1. Récupère l'existant pour calculer l'historique
     const { data: existing } = await supabase
       .from("predictions")

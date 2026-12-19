@@ -50,13 +50,11 @@ export interface PlayerSeasonStats extends AccuracyStats {
   betsWon: number;
   betsTotal: number;
   betWinRate: number;
-  roundsPlayed: number;
   avgPointsPerGP: number;
   qualiStats: AccuracyStats;
   raceStats: AccuracyStats;
   bestDriver: DriverStatSummary | null;
   worstDriver: DriverStatSummary | null;
-  favoriteDrivers: { name: string; count: number }[];
   /** Points marqués à chaque manche, dans l'ordre de `rounds`. */
   roundScores: number[];
   /** Total cumulé après chaque manche, dans l'ordre de `rounds`. */
@@ -163,7 +161,6 @@ export function computeSeasonStats(
     let running = 0;
     const roundScores: number[] = [];
     const cumulative: number[] = [];
-    const driverFrequency: Record<string, number> = {};
     const driverStats: Record<string, { picks: number; exact: number; near: number; totalDist: number }> = {};
 
     const trackDriver = (driver: string, distance: number, found: boolean) => {
@@ -180,10 +177,6 @@ export function computeSeasonStats(
       let roundScore = 0;
 
       if (pred) {
-        [...pred.qualiPositions, ...pred.racePositions].forEach((driver) => {
-          if (driver) driverFrequency[driver] = (driverFrequency[driver] || 0) + 1;
-        });
-
         if (result) {
           roundsPlayed++;
           if (result.qualiPositions?.length) {
@@ -237,17 +230,12 @@ export function computeSeasonStats(
       betsWon,
       betsTotal,
       betWinRate: betsTotal ? (betsWon / betsTotal) * 100 : 0,
-      roundsPlayed,
       avgPointsPerGP: roundsPlayed ? points / roundsPlayed : 0,
       ...toAccuracy(all),
       qualiStats: toAccuracy(quali),
       raceStats: toAccuracy(race),
       bestDriver,
       worstDriver,
-      favoriteDrivers: Object.entries(driverFrequency)
-        .map(([driverName, count]) => ({ name: driverName, count }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 3),
       roundScores,
       cumulative,
     };
