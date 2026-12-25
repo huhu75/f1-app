@@ -7,6 +7,7 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
 ## 🛠️ Technologies Utilisées
 
 - **Frontend** : Next.js (React), Tailwind CSS, Framer Motion, Recharts, canvas-confetti, html-to-image
+- **App mobile** : Expo (React Native), dans [`mobile/`](mobile)
 - **Backend & Base de Données** : Supabase (PostgreSQL)
 
 ## 🚀 Installation locale
@@ -37,6 +38,31 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
    ```
    L'application sera accessible sur [http://localhost:3000](http://localhost:3000).
 
+## 📱 App mobile
+
+L'app iOS et Android se trouve dans [`mobile/`](mobile). C'est un projet Expo séparé, avec ses propres dépendances, branché sur la même base Supabase que le site : un prono posé sur le téléphone apparaît sur le site, et inversement. Elle a trois onglets :
+
+- **Pronos** : top 10 en glisser-déposer et pari spécial. Hors saison, l'onglet montre les pronos de la saison terminée en lecture seule, et « Essayer la saisie » ouvre un GP fictif dont rien n'est envoyé.
+- **Résultats** : classement, fiche de chaque joueur, courbe de la course au titre, puis le détail de chaque Grand Prix (résultat officiel, pronos de chacun, paris, réactions). Onglet d'ouverture quand la saison est terminée.
+- **Palmarès** : champions et classements finaux.
+
+Le Wrapped s'ouvre dans le navigateur, à l'adresse du site indiquée dans `mobile/src/site.ts`. La saisie des résultats, le calendrier et la clôture d'une saison se font toujours sur le site.
+
+- **Code partagé** : l'app importe directement `src/lib` (joueurs, pilotes, saisons, barème, enregistrement) : les points sont calculés par le même code que sur le site. Ajouter un joueur ou une grille de pilotes vaut donc pour les deux, mais il faut recompiler et réinstaller l'app pour qu'elle en tienne compte. Seul le client Supabase est différent (`mobile/src/supabase.ts`, voir `mobile/metro.config.js`).
+- **Brouillons** : une saisie pas encore enregistrée est gardée sur le téléphone, même si l'app se ferme. Un GP verrouillé affiche toujours la version enregistrée.
+- **Rappels** : programmés sur le téléphone à partir du calendrier, 24 h et 2 h avant les qualifs, tant que le prono n'est pas complet. Un horaire modifié est pris en compte à la prochaine ouverture de l'app.
+- **Lancer en développement** (Android Studio installé, téléphone branché ou émulateur ouvert) :
+  ```bash
+  cd mobile
+  npm install
+  cp .env.example .env   # puis y mettre les identifiants Supabase du .env.local
+  npm run android
+  ```
+  Si Java n'est pas trouvé : `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+- **Créer le fichier d'installation Android** : `npm run apk` dans `mobile/`. L'APK est écrit dans `mobile/android/app/build/outputs/apk/release/app-release.apk` ; il s'envoie tel quel aux joueurs, qui doivent autoriser l'installation d'apps hors Play Store.
+- **Dépendances** : `overrides` dans `mobile/package.json` impose des versions corrigées de `minimatch` et `css-select`, que `@expo/fingerprint` et `react-native-svg` demandent encore dans des versions vulnérables. À retirer quand ces deux paquets seront à jour. Ne pas lancer `npm audit fix --force`, qui peut rétrograder Expo.
+- **iPhone** : pas encore compilée ni testée. Il faut un compte développeur Apple, et Xcode ou le service de compilation en ligne d'Expo.
+
 ## 🏁 Saisons
 
 Toutes les données (calendrier, pronostics, résultats) sont rangées par saison. La page **Résultats** affiche la saison courante et propose des onglets pour revoir les saisons passées (`/?saison=2026`) ; la page **Palmarès** liste les champions.
@@ -61,6 +87,15 @@ Toutes les données (calendrier, pronostics, résultats) sont rangées par saiso
 La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/lib/players.ts`](src/lib/players.ts) : c'est le seul fichier à modifier pour ajouter un joueur. Un joueur qui arrive en cours de route reçoit `since: 2027` (sa première saison) : il n'apparaît pas dans les saisons précédentes. Pour en renommer un, pensez aussi à mettre à jour `player_name` dans la table `predictions`, sinon ses anciens pronostics ne lui seront plus rattachés.
 
 ## 📝 Évolutions
+
+### 2026-12-25
+
+- Nouvelle app mobile (Expo, dossier `mobile/`) : choix du joueur au premier lancement, puis trois onglets, Pronos, Résultats et Palmarès. Testée sur Android, pas encore sur iPhone.
+- App mobile, Pronos : top 10 en glisser-déposer, pari spécial, rappels 24 h et 2 h avant les qualifs ; hors saison, relecture de ses pronos et saisie d'essai.
+- App mobile, Résultats et Palmarès : classement, fiches joueurs, course au titre, détail et réactions de chaque Grand Prix, champions par saison, accès aux Wrapped du site.
+- App mobile : si le prono a été modifié ailleurs entre-temps, l'app prévient avant de l'écraser.
+- App mobile : dépendances vulnérables remplacées par leurs versions corrigées (`npm audit` : 0 alerte), sans changement dans l'app.
+- Maintenance : `mobile/` est exclu de TypeScript, d'ESLint et de Tailwind côté site ; les fichiers servis par le site ne changent pas.
 
 ### 2026-12-19
 

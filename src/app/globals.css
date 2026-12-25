@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* L'app mobile n'utilise pas Tailwind : ses fichiers ne doivent pas ajouter de styles au site */
+@source not "../../mobile";
 
 @theme inline {
   --color-background: var(--background);
