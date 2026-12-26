@@ -40,14 +40,21 @@ function Wrapped() {
   const season = seasons.find((s) => s.year === year) ?? null;
   const { calendar, isLoading: calendarLoading } = useCalendar(season ? year : null);
   const [data, setData] = useState<{ predictions: PredictionsByRound; results: ResultsByRound } | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [replay, setReplay] = useState(0);
 
   useEffect(() => {
     if (!season) return;
-    Promise.all([storageService.getAllPredictions(year), storageService.getRaceResults(year)]).then(([predictions, results]) =>
-      setData({ predictions, results })
-    );
-  }, [season, year]);
+    Promise.all([storageService.getAllPredictions(year), storageService.getRaceResults(year)])
+      .then(([predictions, results]) => setData({ predictions, results }))
+      .catch((e: Error) => setDataError(e.message));
+  }, [season, year, loadAttempt]);
+
+  const retryData = () => {
+    setDataError(null);
+    setLoadAttempt((n) => n + 1);
+  };
 
   useEffect(() => {
     if (season?.status === "finished") localStorage.setItem(wrappedSeenKey(year), "1");
@@ -59,6 +66,8 @@ function Wrapped() {
   );
 
   const close = () => router.push(currentSeason && year !== currentSeason.year ? `/?saison=${year}` : "/");
+
+  if (dataError) return <LoadErrorNotice error={dataError} onRetry={retryData} />;
 
   if (seasonsLoading || (season && (calendarLoading || !data))) return <FullPageLoader label="Chauffage des pneus..." />;
 

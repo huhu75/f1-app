@@ -43,6 +43,8 @@ export default function Pronostics() {
   const selectionKey = `${year}-${selectedRound}-${currentPlayer}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const isLoaded = loadedKey === selectionKey;
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   // Derived state for the selected race
   const selectedRace = calendar.find(r => r.round === selectedRound) ?? calendar[0] ?? null;
@@ -96,9 +98,18 @@ export default function Pronostics() {
         setPredictionHistory([]);
       }
       setLoadedKey(selectionKey);
+      setLoadError(null);
     };
-    loadData();
-  }, [year, selectedRound, currentPlayer, selectionKey]);
+    loadData().catch((e: Error) => {
+      if (load === latestLoad.current) setLoadError({ key: selectionKey, message: e.message });
+    });
+  }, [year, selectedRound, currentPlayer, selectionKey, loadAttempt]);
+
+  const retryLoad = () => {
+    setLoadError(null);
+    setLoadedKey(null);
+    setLoadAttempt((n) => n + 1);
+  };
 
   const handleQualiChange = (index: number, value: string) => {
     if (isQualiLocked) return;
@@ -149,8 +160,9 @@ export default function Pronostics() {
         specialBet: specialBet,
       });
       setShowSuccess(true);
-      const all = await storageService.getAllPredictions(year);
-      const saved = all[selectedRound]?.[currentPlayer];
+      // Le prono est enregistré : si cette relecture échoue, seul le compteur de modifications n'est pas à jour
+      const all = await storageService.getAllPredictions(year).catch(() => null);
+      const saved = all?.[selectedRound]?.[currentPlayer];
       // Le joueur ou le GP a pu changer pendant l'enregistrement
       if (saved && load === latestLoad.current) {
         setEditCount(saved.editCount);
@@ -191,6 +203,8 @@ export default function Pronostics() {
   );
 
   if (calendarLoading) return <FullPageLoader label="Chargement..." />;
+  if (loadError?.key === selectionKey) return <LoadErrorNotice error={loadError.message} onRetry={retryLoad} />;
+  if (loadedKey === null) return <FullPageLoader label="Chargement..." />;
 
   if (!selectedRace) return (
     <div className="max-w-xl mx-auto min-h-[70vh] flex flex-col items-center justify-center text-center gap-3 px-6">

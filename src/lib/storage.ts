@@ -45,6 +45,10 @@ export interface Season {
   finishedAt: string | null;
 }
 
+/** Une lecture en échec est toujours levée : la prendre pour une absence de données ferait écraser l'existant. */
+const readFailure = (error: { message: string }) =>
+  new Error(error.message || "Impossible de joindre la base de données");
+
 export const storageService = {
   // ─── Saisons ────────────────────────────────────────────────────────────────
 
@@ -63,7 +67,7 @@ export const storageService = {
       // 42P01 : table inconnue de Postgres ; PGRST205 : table absente du cache de l'API
       if (error.code === "42P01" || error.code === "PGRST205") return [];
       console.error("Error fetching seasons:", error);
-      throw new Error(error.message || "Impossible de joindre la base de données");
+      throw readFailure(error);
     }
 
     return (data ?? []).map((row) => {
@@ -123,13 +127,14 @@ export const storageService = {
   /** Enregistre un pronostic ; la date de mise à jour et l'historique sont calculés ici. */
   async savePrediction(season: number, prediction: Omit<Prediction, "editCount" | "history" | "updatedAt">): Promise<void> {
     // 1. Récupère l'existant pour calculer l'historique
-    const { data: existing } = await supabase
+    const { data: existing, error: readError } = await supabase
       .from("predictions")
       .select("*")
       .eq("season", season)
       .eq("round", prediction.round)
       .eq("player_name", prediction.playerName)
       .maybeSingle();
+    if (readError) throw readFailure(readError);
 
     let changes = "Initiale";
     let editCount = 1;
@@ -185,7 +190,7 @@ export const storageService = {
 
     if (error) {
       console.error("Error fetching predictions:", error);
-      return {};
+      throw readFailure(error);
     }
 
     const result: PredictionsByRound = {};
@@ -225,13 +230,14 @@ export const storageService = {
     emoji: string,
     reactorName: string
   ): Promise<Record<string, string[]>> {
-    const { data: existing } = await supabase
+    const { data: existing, error: readError } = await supabase
       .from("predictions")
       .select("reactions")
       .eq("season", season)
       .eq("round", round)
       .eq("player_name", targetPlayer)
       .maybeSingle();
+    if (readError) throw readFailure(readError);
 
     const currentReactions: Record<string, string[]> = { ...(existing?.reactions || {}) };
     const reactors: string[] = currentReactions[emoji] ? [...currentReactions[emoji]] : [];
@@ -284,7 +290,7 @@ export const storageService = {
 
     if (error) {
       console.error("Error fetching results:", error);
-      return {};
+      throw readFailure(error);
     }
 
     const result: ResultsByRound = {};

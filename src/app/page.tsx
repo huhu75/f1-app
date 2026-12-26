@@ -163,6 +163,7 @@ function Dashboard({
   const [allPredictions, setAllPredictions] = useState<PredictionsByRound>({});
   const [allResults, setAllResults] = useState<ResultsByRound>({});
   const [isDataLoading, setIsDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
   const isLoading = calendarLoading || isDataLoading;
 
   const stats = useMemo(
@@ -237,21 +238,38 @@ function Dashboard({
     setReactions(round, targetPlayer, currentReactions);
 
     // Server update
-    const updated = await storageService.toggleBetReaction(year, round, targetPlayer, emoji, activePlayer);
-    setReactions(round, targetPlayer, updated);
+    try {
+      const updated = await storageService.toggleBetReaction(year, round, targetPlayer, emoji, activePlayer);
+      setReactions(round, targetPlayer, updated);
+    } catch (e) {
+      // Rien n'a été enregistré : on remet les réactions d'avant le clic
+      console.error(e);
+      setReactions(round, targetPlayer, currentPred.reactions || {});
+    }
   };
 
   // Charge (ou recharge en arrière-plan) les pronostics et résultats de la saison.
   // Le loader plein écran n'apparaît qu'au premier chargement : un rafraîchissement
   // (après saisie des résultats) ne démonte pas la page.
   const loadAllData = async () => {
-    const [preds, results] = await Promise.all([
-      storageService.getAllPredictions(year),
-      storageService.getRaceResults(year),
-    ]);
-    setAllPredictions(preds);
-    setAllResults(results);
-    setIsDataLoading(false);
+    try {
+      const [preds, results] = await Promise.all([
+        storageService.getAllPredictions(year),
+        storageService.getRaceResults(year),
+      ]);
+      setAllPredictions(preds);
+      setAllResults(results);
+      setDataError(null);
+      setIsDataLoading(false);
+    } catch (e) {
+      setDataError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const retryData = () => {
+    setDataError(null);
+    setIsDataLoading(true);
+    loadAllData();
   };
 
   useEffect(() => {
@@ -368,6 +386,7 @@ function Dashboard({
     return point;
   });
 
+  if (dataError) return <LoadErrorNotice error={dataError} onRetry={retryData} />;
   if (isLoading) return <FullPageLoader />;
 
   return (
