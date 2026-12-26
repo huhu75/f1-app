@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Save, ChevronDown, ChevronUp, CheckCircle2 } from "lucide-react";
 import { getTeams, Race } from "@/lib/f1-data";
 import { storageService, Prediction } from "@/lib/storage";
+import { LoadErrorNotice } from "@/components/PageState";
 
 export default function ResultsEntry({
   season,
@@ -23,6 +24,10 @@ export default function ResultsEntry({
   const [pendingBets, setPendingBets] = useState<Record<string, boolean | undefined>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  // GP dont les données remplissent le formulaire : l'enregistrement attend que ce soit le GP sélectionné
+  const [loadedRound, setLoadedRound] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   // Dès que le calendrier est chargé, initialiser le round sélectionné
   useEffect(() => {
@@ -32,8 +37,13 @@ export default function ResultsEntry({
   }, [calendar, selectedRound]);
 
   useEffect(() => {
+    let isStale = false;
     const loadData = async () => {
-      const results = await storageService.getRaceResults(season);
+      const [results, allPreds] = await Promise.all([
+        storageService.getRaceResults(season),
+        storageService.getAllPredictions(season),
+      ]);
+      if (isStale) return;
       const currentResult = results[selectedRound];
       if (currentResult) {
         setQualiResults(currentResult.qualiPositions);
@@ -43,7 +53,6 @@ export default function ResultsEntry({
         setRaceResults(Array(10).fill(""));
       }
 
-      const allPreds = await storageService.getAllPredictions(season);
       const roundPreds = allPreds[selectedRound] || {};
       setPlayersPredictions(roundPreds);
       
@@ -53,11 +62,23 @@ export default function ResultsEntry({
         initialBets[name] = pred.betWon;
       });
       setPendingBets(initialBets);
+      setLoadedRound(selectedRound);
     };
-    loadData();
-  }, [season, selectedRound]);
+    loadData().catch((e: Error) => {
+      if (!isStale) setLoadError(e.message);
+    });
+    return () => {
+      isStale = true;
+    };
+  }, [season, selectedRound, loadAttempt]);
+
+  const retryLoad = () => {
+    setLoadError(null);
+    setLoadAttempt((n) => n + 1);
+  };
 
   const handleSave = async () => {
+    if (loadedRound !== selectedRound) return;
     setIsSaving(true);
     try {
       // 1. Save GP Results
@@ -113,7 +134,9 @@ export default function ResultsEntry({
         {isOpen ? <ChevronUp className="text-slate-300" /> : <ChevronDown className="text-slate-300" />}
       </button>
 
-      {isOpen && (
+      {isOpen && loadError && <LoadErrorNotice error={loadError} onRetry={retryLoad} />}
+
+      {isOpen && !loadError && (
         <div className="p-8 pt-0 space-y-10 animate-in fade-in slide-in-from-top-2">
           <div className="flex flex-col gap-3">
             <label className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Sélectionner le Grand Prix</label>
@@ -269,7 +292,7 @@ export default function ResultsEntry({
             )}
             <button 
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || loadedRound !== selectedRound}
               className="w-full sm:w-auto h-14 px-10 bg-[#2b62e3] text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-[#1d4ed8] shadow-lg shadow-blue-100 transition-all disabled:opacity-50"
             >
               <Save className="w-4 h-4 mr-2 inline" />

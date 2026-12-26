@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Check, Zap, History, ChevronRight, ChevronUp, ChevronDown, Lock, Trophy } from "lucide-react";
 import { getTeams, formatCountdown, getNextRaceFromList } from "@/lib/f1-data";
@@ -37,6 +37,15 @@ export default function Pronostics() {
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
 
+  // Numéro du dernier chargement lancé : la réponse d'un chargement plus ancien est ignorée
+  const latestLoad = useRef(0);
+  // Le formulaire n'est enregistrable qu'une fois rempli avec le prono du GP et du joueur affichés
+  const selectionKey = `${year}-${selectedRound}-${currentPlayer}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const isLoaded = loadedKey === selectionKey;
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   // Derived state for the selected race
   const selectedRace = calendar.find(r => r.round === selectedRound) ?? calendar[0] ?? null;
   // Les qualifications sont verrouillées après leur début
@@ -70,8 +79,10 @@ export default function Pronostics() {
 
   useEffect(() => {
     if (year === null) return;
+    const load = ++latestLoad.current;
     const loadData = async () => {
       const all = await storageService.getAllPredictions(year);
+      if (load !== latestLoad.current) return;
       const saved = all[selectedRound]?.[currentPlayer];
       if (saved) {
         setQualiSelections(saved.qualiPositions);
@@ -86,9 +97,19 @@ export default function Pronostics() {
         setEditCount(0);
         setPredictionHistory([]);
       }
+      setLoadedKey(selectionKey);
+      setLoadError(null);
     };
-    loadData();
-  }, [year, selectedRound, currentPlayer]);
+    loadData().catch((e: Error) => {
+      if (load === latestLoad.current) setLoadError({ key: selectionKey, message: e.message });
+    });
+  }, [year, selectedRound, currentPlayer, selectionKey, loadAttempt]);
+
+  const retryLoad = () => {
+    setLoadError(null);
+    setLoadedKey(null);
+    setLoadAttempt((n) => n + 1);
+  };
 
   const handleQualiChange = (index: number, value: string) => {
     if (isQualiLocked) return;
@@ -127,7 +148,8 @@ export default function Pronostics() {
   };
 
   const handleSave = async () => {
-    if (isRaceLocked || year === null) return;
+    if (isRaceLocked || year === null || !isLoaded) return;
+    const load = latestLoad.current;
     setIsSaving(true);
     try {
       await storageService.savePrediction(year, {
@@ -138,9 +160,11 @@ export default function Pronostics() {
         specialBet: specialBet,
       });
       setShowSuccess(true);
-      const all = await storageService.getAllPredictions(year);
-      const saved = all[selectedRound]?.[currentPlayer];
-      if (saved) {
+      // Le prono est enregistré : si cette relecture échoue, seul le compteur de modifications n'est pas à jour
+      const all = await storageService.getAllPredictions(year).catch(() => null);
+      const saved = all?.[selectedRound]?.[currentPlayer];
+      // Le joueur ou le GP a pu changer pendant l'enregistrement
+      if (saved && load === latestLoad.current) {
         setEditCount(saved.editCount);
         setPredictionHistory(saved.history || []);
       }
@@ -179,6 +203,8 @@ export default function Pronostics() {
   );
 
   if (calendarLoading) return <FullPageLoader label="Chargement..." />;
+  if (loadError?.key === selectionKey) return <LoadErrorNotice error={loadError.message} onRetry={retryLoad} />;
+  if (loadedKey === null) return <FullPageLoader label="Chargement..." />;
 
   if (!selectedRace) return (
     <div className="max-w-xl mx-auto min-h-[70vh] flex flex-col items-center justify-center text-center gap-3 px-6">
@@ -516,7 +542,7 @@ export default function Pronostics() {
           <button 
             type="button" 
             onClick={handleSave}
-            disabled={isSaving}
+            disabled={isSaving || !isLoaded}
             className="w-full sm:w-auto px-12 h-14 text-xs font-black uppercase tracking-[0.2em] text-white rounded-xl transition-all disabled:opacity-50 bg-[#2b62e3] hover:bg-[#1d4ed8] shadow-lg shadow-blue-200"
           >
             {isSaving ? "Envoi..." : "Sauvegarder"}

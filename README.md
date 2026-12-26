@@ -91,6 +91,10 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 
 ### 2026-12-26
 
+- Pronostics (site) : le formulaire affiche toujours le prono du Grand Prix et du joueur sélectionnés, même si les réponses de la base arrivent dans le désordre ; « Sauvegarder » reste désactivé tant que ce prono n'est pas chargé.
+- Site : quand la lecture des pronos ou des résultats échoue, les pages Pronostics, Résultats et Wrapped affichent « Connexion impossible » et un bouton Réessayer, au lieu de données vides. Un formulaire vide ne peut donc plus écraser un prono ou un résultat déjà enregistré.
+- Enregistrement d'un prono et réactions (site et app mobile pour les pronos) : rien n'est écrit si la version existante n'a pas pu être relue, pour garder l'historique et les réactions.
+- Gestion des résultats : l'enregistrement attend que les données du Grand Prix sélectionné soient chargées.
 - App mobile : design refait à l'identique du site sur tous les écrans (police Inter, majuscules, couleurs par session, cartes, dégradés, icônes, textes).
 - App mobile, Résultats : retour des grandes cartes joueurs, des meilleurs par session, de la matrice des points, de la répartition des points et de l'indice de flair, dans le même ordre que sur le site.
 - App mobile, Pronostics : bandeau du compte à rebours du site, historique des modifications, croix pour retirer un pilote.
