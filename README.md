@@ -91,6 +91,7 @@ La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/li
 
 ### 2026-12-26
 
+- Pronostics (site) : le formulaire affiche toujours le prono du Grand Prix et du joueur sélectionnés, même si les réponses de la base arrivent dans le désordre ; « Sauvegarder » reste désactivé tant que ce prono n'est pas chargé.
 - App mobile : design refait à l'identique du site sur tous les écrans (police Inter, majuscules, couleurs par session, cartes, dégradés, icônes, textes).
 - App mobile, Résultats : retour des grandes cartes joueurs, des meilleurs par session, de la matrice des points, de la répartition des points et de l'indice de flair, dans le même ordre que sur le site.
 - App mobile, Pronostics : bandeau du compte à rebours du site, historique des modifications, croix pour retirer un pilote.
