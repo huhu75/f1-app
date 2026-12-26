@@ -1,13 +1,14 @@
 import { useLayoutEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { GripVertical, Plus } from "../icons";
-import { colors, text } from "../theme";
+import { GripVertical, X } from "../icons";
+import { radius, tw, white } from "../theme";
+import Text from "./Text";
 
-export const ROW_HEIGHT = 50;
+export const ROW_HEIGHT = 52;
 const MOVE = { duration: 160 };
 
 /** Position de chaque ligne dans la liste, par identifiant. */
@@ -27,7 +28,7 @@ function toIds(positions: string[]): string[] {
 
 const toOrder = (ids: string[]): Order => Object.fromEntries(ids.map((id, i) => [id, i]));
 
-/** Top 10 modifiable : toucher une ligne ouvre le choix du pilote, la poignée la déplace. */
+/** Top 10 modifiable : toucher une ligne ouvre le choix du pilote, la poignée la déplace, la croix la vide. */
 export default function DriverList({
   positions,
   locked,
@@ -57,6 +58,8 @@ export default function DriverList({
     if (reordered.join("|") !== positions.join("|")) onReorder(reordered);
   };
 
+  const clear = (index: number) => onReorder(positions.map((driver, i) => (i === index ? "" : driver)));
+
   const moveBy = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (locked || target < 0 || target >= positions.length) return;
@@ -70,7 +73,11 @@ export default function DriverList({
       <View>
         {positions.map((_, i) => (
           <View key={i} style={styles.rank}>
-            <Text style={styles.rankText}>{i + 1}</Text>
+            <View style={styles.rankTile}>
+              <Text size={10} weight={900} color={tw.slate[400]} maxFontSizeMultiplier={1}>
+                {i + 1}
+              </Text>
+            </View>
           </View>
         ))}
       </View>
@@ -87,6 +94,7 @@ export default function DriverList({
             active={active}
             top={top}
             onPick={onPick}
+            onClear={clear}
             onMove={moveBy}
             onDrop={commit}
           />
@@ -106,6 +114,7 @@ function Row({
   active,
   top,
   onPick,
+  onClear,
   onMove,
   onDrop,
 }: {
@@ -118,6 +127,7 @@ function Row({
   active: SharedValue<string | null>;
   top: SharedValue<number>;
   onPick: (index: number) => void;
+  onClear: (index: number) => void;
   onMove: (index: number, delta: -1 | 1) => void;
   onDrop: (order: Order) => void;
 }) {
@@ -171,7 +181,7 @@ function Row({
   });
 
   return (
-    <Animated.View style={[styles.row, driver ? styles.filled : styles.empty, locked && styles.locked, position]}>
+    <Animated.View style={[styles.row, locked && styles.locked, position]}>
       <Pressable
         style={styles.name}
         disabled={locked}
@@ -189,17 +199,21 @@ function Row({
         }
         onAccessibilityAction={({ nativeEvent }) => onMove(index, nativeEvent.actionName === "monter" ? -1 : 1)}
       >
-        <Text style={driver ? [text.strong, locked && { color: colors.muted }] : styles.placeholder} numberOfLines={1}>
-          {driver || (locked ? "Non renseigné" : "Choisir un pilote")}
+        <Text size={12} weight={700} color={tw.slate[700]} numberOfLines={1}>
+          {driver || (locked ? "—" : "Pilote...")}
         </Text>
-        {!driver && !locked ? <Plus size={18} color={colors.blue} /> : null}
       </Pressable>
       {driver && !locked ? (
-        <GestureDetector gesture={pan}>
-          <View style={styles.handle} testID={`poignee-${index + 1}`} collapsable={false}>
-            <GripVertical size={20} color={colors.muted} />
-          </View>
-        </GestureDetector>
+        <>
+          <Pressable style={styles.clear} onPress={() => onClear(index)} accessibilityRole="button" accessibilityLabel={`Retirer ${driver}`}>
+            <X size={14} color={tw.slate[300]} />
+          </Pressable>
+          <GestureDetector gesture={pan}>
+            <View style={styles.handle} testID={`poignee-${index + 1}`} collapsable={false}>
+              <GripVertical size={18} color={tw.slate[400]} />
+            </View>
+          </GestureDetector>
+        </>
       ) : null}
     </Animated.View>
   );
@@ -207,26 +221,25 @@ function Row({
 
 const styles = StyleSheet.create({
   list: { flexDirection: "row", gap: 10 },
-  rank: { width: 26, height: ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
-  rankText: { fontSize: 15, fontWeight: "800", color: colors.muted, fontVariant: ["tabular-nums"] },
+  rank: { height: ROW_HEIGHT, justifyContent: "center" },
+  rankTile: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: tw.slate[100], backgroundColor: tw.slate[50] },
   rows: { flex: 1 },
   row: {
     position: "absolute",
     left: 0,
     right: 0,
-    top: 3,
-    height: ROW_HEIGHT - 6,
+    top: 4,
+    height: ROW_HEIGHT - 8,
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    backgroundColor: colors.white,
-    shadowColor: colors.ink,
+    borderColor: tw.slate[200],
+    backgroundColor: white,
+    shadowColor: tw.slate[900],
   },
-  filled: { borderColor: colors.line },
-  empty: { borderColor: "#cbd5e1", borderStyle: "dashed" },
-  locked: { backgroundColor: colors.surface },
-  name: { flex: 1, height: "100%", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14 },
-  placeholder: { fontSize: 15, color: colors.muted },
-  handle: { width: 48, height: "100%", alignItems: "center", justifyContent: "center" },
+  locked: { backgroundColor: tw.slate[50] },
+  name: { flex: 1, height: "100%", justifyContent: "center", paddingLeft: 16, paddingRight: 8 },
+  clear: { width: 40, height: "100%", alignItems: "center", justifyContent: "center" },
+  handle: { width: 44, height: "100%", alignItems: "center", justifyContent: "center" },
 });

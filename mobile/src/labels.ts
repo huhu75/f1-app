@@ -7,7 +7,7 @@ export const rankLabel = (name: string, rank: number): string =>
 /** « 1 pt », « 8 pts ». */
 export const points = (n: number): string => `${n} pt${n > 1 ? "s" : ""}`;
 
-export const percent = (part: number, total: number): string => `${total ? Math.round((part / total) * 100) : 0} %`;
+export const percent = (part: number, total: number): string => `${total ? Math.round((part / total) * 100) : 0}%`;
 
 /** Nom de famille, pour les tableaux étroits. */
 export const lastName = (driver: string): string => driver.split(" ").pop() ?? driver;

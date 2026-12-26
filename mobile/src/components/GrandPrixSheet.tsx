@@ -1,15 +1,16 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import type { Race } from "@shared/f1-data";
 import { emptyDraft, isComplete, sameDraft, type Draft } from "../data";
-import { colors, text } from "../theme";
+import { radius, tw } from "../theme";
 import type { Edit, Edits } from "../useEdits";
+import Text from "./Text";
 import { Sheet } from "./ui";
 
 function status(race: Race, saved: Draft | undefined, edit: Edit | undefined, now: Date) {
-  if (now > race.startDate) return { label: saved ? "Terminé" : "Manqué", color: colors.muted };
-  if (edit && !sameDraft(edit.draft, saved ?? emptyDraft())) return { label: "Non enregistré", color: colors.amber };
-  if (!saved) return { label: "À faire", color: colors.muted };
-  return isComplete(saved) ? { label: "Complet", color: colors.green } : { label: "Incomplet", color: colors.amber };
+  if (now > race.startDate) return saved ? { label: "Terminé", tone: tw.slate } : { label: "Manqué", tone: tw.rose };
+  if (edit && !sameDraft(edit.draft, saved ?? emptyDraft())) return { label: "Non enregistré", tone: tw.amber };
+  if (!saved) return { label: "À faire", tone: tw.slate };
+  return isComplete(saved) ? { label: "Complet", tone: tw.emerald } : { label: "Incomplet", tone: tw.amber };
 }
 
 /** Calendrier de la saison, avec l'état du prono pour chaque Grand Prix. */
@@ -33,9 +34,9 @@ export default function GrandPrixSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet visible={visible} title="Grands Prix" onClose={onClose}>
+    <Sheet visible={visible} title="Calendrier" subtitle="Sélectionner un Grand Prix" onClose={onClose}>
       {races.map((race) => {
-        const { label, color } = status(race, predictions[race.round], edits[race.round], now);
+        const { label, tone } = status(race, predictions[race.round], edits[race.round], now);
         const selected = race.round === round;
         return (
           <Pressable
@@ -45,12 +46,22 @@ export default function GrandPrixSheet({
             accessibilityState={{ selected }}
             style={({ pressed }) => [styles.row, (selected || pressed) && styles.selected]}
           >
-            <Text style={styles.round}>{race.round}</Text>
+            <Text size={10} weight={900} tabular color={tw.slate[400]} style={styles.round}>
+              R{race.round}
+            </Text>
             <View style={styles.flex}>
-              <Text style={text.strong}>{race.name}</Text>
-              <Text style={text.small}>{race.date_string}</Text>
+              <Text size={12} weight={900} upper tracking="wider" color={tw.slate[900]}>
+                {race.name}
+              </Text>
+              <Text size={10} weight={700} color={tw.slate[400]}>
+                {race.date_string}
+              </Text>
             </View>
-            <Text style={[styles.status, { color }]}>{label}</Text>
+            <View style={[styles.status, { backgroundColor: tone[50], borderColor: tone[100] }]}>
+              <Text size={8} weight={900} upper color={tone === tw.slate ? tw.slate[500] : tone[600]}>
+                {label}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -60,8 +71,8 @@ export default function GrandPrixSheet({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, borderRadius: 12 },
-  selected: { backgroundColor: colors.blueSoft },
-  round: { width: 24, fontSize: 15, fontWeight: "800", color: colors.muted, fontVariant: ["tabular-nums"] },
-  status: { fontSize: 13, fontWeight: "700" },
+  row: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, borderRadius: radius.xl, borderWidth: 1, borderColor: "transparent" },
+  selected: { borderColor: tw.slate[200], backgroundColor: tw.slate[50] },
+  round: { width: 26 },
+  status: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, borderWidth: 1 },
 });

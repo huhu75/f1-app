@@ -42,12 +42,13 @@ L'application permet à chaque joueur de saisir ses pronostics (Top 10 Qualifs, 
 
 L'app iOS et Android se trouve dans [`mobile/`](mobile). C'est un projet Expo séparé, avec ses propres dépendances, branché sur la même base Supabase que le site : un prono posé sur le téléphone apparaît sur le site, et inversement. Elle a trois onglets :
 
-- **Pronos** : top 10 en glisser-déposer et pari spécial. Hors saison, l'onglet montre les pronos de la saison terminée en lecture seule, et « Essayer la saisie » ouvre un GP fictif dont rien n'est envoyé.
-- **Résultats** : classement, fiche de chaque joueur, courbe de la course au titre, puis le détail de chaque Grand Prix (résultat officiel, pronos de chacun, paris, réactions). Onglet d'ouverture quand la saison est terminée.
-- **Palmarès** : champions et classements finaux.
+- **Pronostics** : compte à rebours, top 10 en glisser-déposer, pari spécial et historique des modifications. Hors saison, l'onglet montre les pronos de la saison terminée en lecture seule, et « Essayer la saisie » ouvre un GP fictif dont rien n'est envoyé.
+- **Résultats** : la même page que l'accueil du site (champions, Wrapped, cartes joueurs, meilleurs par session, matrice des points, graphiques). Toucher une carte ouvre la fiche du joueur ; toucher un Grand Prix de la matrice ouvre son historique (résultat officiel, pronos de chacun, paris, réactions). Onglet d'ouverture quand la saison est terminée.
+- **Palmarès** : champions, podiums et accès aux Wrapped.
 
 Le Wrapped s'ouvre dans le navigateur, à l'adresse du site indiquée dans `mobile/src/site.ts`. La saisie des résultats, le calendrier et la clôture d'une saison se font toujours sur le site.
 
+- **Design** : le site est la référence, l'app reprend sa police (Inter), ses couleurs, ses cartes et ses textes ; seule la disposition s'adapte au téléphone (règle détaillée dans [`CLAUDE.md`](CLAUDE.md)). Les valeurs du site sont dans [`mobile/src/theme.ts`](mobile/src/theme.ts), les réglages de texte dans `mobile/src/components/Text.tsx` et les éléments communs dans `mobile/src/components/ui.tsx`. Inter est intégrée à la compilation (`expo-font` dans `mobile/app.json`) : changer de police demande de recompiler l'app.
 - **Code partagé** : l'app importe directement `src/lib` (joueurs, pilotes, saisons, barème, enregistrement) : les points sont calculés par le même code que sur le site. Ajouter un joueur ou une grille de pilotes vaut donc pour les deux, mais il faut recompiler et réinstaller l'app pour qu'elle en tienne compte. Seul le client Supabase est différent (`mobile/src/supabase.ts`, voir `mobile/metro.config.js`).
 - **Brouillons** : une saisie pas encore enregistrée est gardée sur le téléphone, même si l'app se ferme. Un GP verrouillé affiche toujours la version enregistrée.
 - **Rappels** : programmés sur le téléphone à partir du calendrier, 24 h et 2 h avant les qualifs, tant que le prono n'est pas complet. Un horaire modifié est pris en compte à la prochaine ouverture de l'app.
@@ -87,6 +88,15 @@ Toutes les données (calendrier, pronostics, résultats) sont rangées par saiso
 La liste des joueurs (nom, couleur, accords au féminin) se trouve dans [`src/lib/players.ts`](src/lib/players.ts) : c'est le seul fichier à modifier pour ajouter un joueur. Un joueur qui arrive en cours de route reçoit `since: 2027` (sa première saison) : il n'apparaît pas dans les saisons précédentes. Pour en renommer un, pensez aussi à mettre à jour `player_name` dans la table `predictions`, sinon ses anciens pronostics ne lui seront plus rattachés.
 
 ## 📝 Évolutions
+
+### 2026-12-26
+
+- App mobile : design refait à l'identique du site sur tous les écrans (police Inter, majuscules, couleurs par session, cartes, dégradés, icônes, textes).
+- App mobile, Résultats : retour des grandes cartes joueurs, des meilleurs par session, de la matrice des points, de la répartition des points et de l'indice de flair, dans le même ordre que sur le site.
+- App mobile, Pronostics : bandeau du compte à rebours du site, historique des modifications, croix pour retirer un pilote.
+- App mobile : flèches pour passer d'un Grand Prix à l'autre dans l'historique.
+- Dépendances de l'app mobile : ajout de `expo-font` et `@expo-google-fonts/inter`.
+- Maintenance : `CLAUDE.md` fixe la règle « le site est la référence de design de l'app mobile ».
 
 ### 2026-12-25
 
