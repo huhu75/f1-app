@@ -1,72 +1,154 @@
-import type { ReactNode } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { useEffect, type ComponentType, type ReactNode } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Svg, { Defs, Pattern, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "../icons";
-import { colors, compact, text } from "../theme";
+import type { PlayerFlairProfile } from "@shared/scoring";
+import { LoaderCircle, WifiOff, X } from "../icons";
+import { badgeColors, brand, fade, radius, shadow, tw, white } from "../theme";
+import Text from "./Text";
+
+type Icon = ComponentType<{ size?: number; color?: string; fill?: string }>;
+
+const VARIANTS = {
+  /** « Sauvegarder », « Voir les résultats ». */
+  primary: { backgroundColor: brand, boxShadow: shadow.lgOf(tw.blue[200]), color: white },
+  /** « Voir son Wrapped ». */
+  dark: { backgroundColor: tw.slate[900], boxShadow: undefined, color: white },
+  /** « Annuler ». */
+  outline: { backgroundColor: white, boxShadow: undefined, color: tw.slate[500] },
+};
 
 export function Button({
   label,
   onPress,
   variant = "primary",
+  Icon,
   disabled = false,
-  busy = false,
+  large = false,
   style,
 }: {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "quiet";
+  variant?: keyof typeof VARIANTS;
+  Icon?: Icon;
   disabled?: boolean;
-  busy?: boolean;
+  /** Bouton de bas de page du site : plus haut, lettres plus espacées. */
+  large?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const primary = variant === "primary";
+  const { color, ...look } = VARIANTS[variant];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      disabled={disabled || busy}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary ? styles.primary : styles.quiet,
-        (disabled || pressed) && styles.dimmed,
+        large && styles.buttonLarge,
+        look,
+        variant === "outline" && styles.buttonOutline,
+        disabled && styles.disabled,
+        pressed && styles.pressed,
         style,
       ]}
     >
-      {busy ? (
-        <ActivityIndicator color={primary ? colors.white : colors.blue} />
-      ) : (
-        <Text style={[styles.buttonLabel, { color: primary ? colors.white : colors.blue }]}>{label}</Text>
-      )}
+      {Icon ? <Icon size={16} color={color} /> : null}
+      <Text size={large ? 12 : 11} weight={900} upper tracking={large ? 0.2 : "widest"} color={color} style={styles.center}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-/** Message centré plein écran : erreur, saison terminée, calendrier vide… */
-export function Notice({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** Titre de page : grandes majuscules, trait de couleur et sous-titre espacé. */
+export function PageHeader({
+  title,
+  kicker,
+  bar = brand,
+  kickerColor = fade(brand, 0.6),
+  children,
+}: {
+  title: string;
+  kicker: string;
+  bar?: string;
+  kickerColor?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <View style={styles.pageHeader}>
+      <View style={styles.pageTitle}>
+        <Text size={36} weight={900} upper tracking="tighter" color={tw.slate[900]} accessibilityRole="header">
+          {title}
+        </Text>
+        <View style={styles.kicker}>
+          <View style={[styles.bar, { backgroundColor: bar }]} />
+          <Text size={10} weight={900} upper tracking={0.3} color={kickerColor} style={styles.shrink}>
+            {kicker}
+          </Text>
+        </View>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** Petit libellé gris en majuscules, au-dessus d'une valeur ou d'un titre. */
+export const Label = ({ children, size = 9, color = tw.slate[400] }: { children: ReactNode; size?: number; color?: string }) => (
+  <Text size={size} weight={900} upper tracking="widest" color={color}>
+    {children}
+  </Text>
+);
+
+/** Message centré : erreur, calendrier vide… */
+export function Notice({
+  title,
+  children,
+  detail,
+  Icon = WifiOff,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  /** Détail technique de l'erreur. */
+  detail?: string;
+  Icon?: Icon;
+  action?: ReactNode;
+}) {
   return (
     <View style={styles.notice}>
-      <Text style={[text.title, styles.center]}>{title}</Text>
-      {children ? <Text style={[text.body, styles.center]}>{children}</Text> : null}
+      <Icon size={40} color={tw.slate[300]} />
+      <Text size={14} weight={900} upper tracking="tight" color={tw.slate[900]} style={styles.center}>
+        {title}
+      </Text>
+      {children ? (
+        <Text size={12} color={tw.slate[500]} style={styles.center}>
+          {children}
+        </Text>
+      ) : null}
+      {detail ? (
+        <Text size={10} color={tw.slate[400]} style={[styles.center, styles.mono]}>
+          {detail}
+        </Text>
+      ) : null}
       {action}
     </View>
   );
 }
 
-export function Loader() {
+export function Loader({ label = "Chargement..." }: { label?: string }) {
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.set(withRepeat(withTiming(360, { duration: 1000, easing: Easing.linear }), -1));
+  }, [turn]);
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
   return (
     <View style={styles.notice}>
-      <ActivityIndicator size="large" color={colors.blue} accessibilityLabel="Chargement" />
+      <Animated.View style={spin}>
+        <LoaderCircle size={40} color={tw.slate[200]} />
+      </Animated.View>
+      <Label size={10}>{label}</Label>
     </View>
   );
 }
@@ -93,11 +175,11 @@ export function Segmented<T extends string | number>({
             accessibilityState={{ selected }}
             style={[styles.segment, selected && styles.segmentSelected]}
           >
-            <Text {...compact} style={[styles.segmentLabel, selected && { color: colors.ink }]}>
+            <Label size={10} color={selected ? tw.slate[900] : tw.slate[400]}>
               {label}
-            </Text>
+            </Label>
             {typeof detail === "string" ? (
-              <Text {...compact} style={styles.segmentDetail}>
+              <Text size={9} weight={700} tabular color={tw.slate[400]}>
                 {detail}
               </Text>
             ) : (
@@ -111,39 +193,84 @@ export function Segmented<T extends string | number>({
 }
 
 /** Pastille de la couleur d'un joueur. */
-export const PlayerDot = ({ color, size = 10 }: { color: string; size?: number }) => (
+export const PlayerDot = ({ color, size = 8 }: { color: string; size?: number }) => (
   <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 );
 
-/** Panneau qui monte du bas de l'écran. */
+/** Profil de pronostiqueur : « 🏁 Le Maître de la Course ». */
+export function ProfileBadge({ profile }: { profile: PlayerFlairProfile }) {
+  const { bg, text, border } = badgeColors(profile.badgeClass);
+  return (
+    <View style={[styles.profile, { backgroundColor: bg, borderColor: border }]}>
+      <Text size={9}>{profile.icon}</Text>
+      <Text size={9} weight={900} upper tracking="wider" color={text}>
+        {profile.title}
+      </Text>
+    </View>
+  );
+}
+
+/** Damier des cartes sombres, à droite ou en bandeau. À placer dans une carte `overflow: "hidden"`. */
+export const Checkers = ({ strip = false, cell = strip ? 6 : 8 }: { strip?: boolean; cell?: number }) => (
+  <View style={strip ? styles.checkersStrip : styles.checkers} pointerEvents="none">
+    <Svg width="100%" height="100%">
+      <Defs>
+        <Pattern id="damier" width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse">
+          <Rect x={cell} y={0} width={cell} height={cell} fill={white} />
+          <Rect x={0} y={cell} width={cell} height={cell} fill={white} />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#damier)" />
+    </Svg>
+  </View>
+);
+
+/** Panneau qui monte du bas de l'écran : les fenêtres du site, adaptées au téléphone. */
 export function Sheet({
   visible,
   title,
+  subtitle,
+  header,
   onClose,
   children,
 }: {
   visible: boolean;
-  title: string;
+  title?: string;
+  subtitle?: string;
+  /** Remplace le titre dans le bandeau. Sans titre ni bandeau, seule la croix flotte sur le contenu. */
+  header?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const banner =
+    header ??
+    (title ? (
+      <View style={styles.flex}>
+        <Text size={20} weight={900} upper tracking="tight" color={tw.slate[900]} accessibilityRole="header">
+          {title}
+        </Text>
+        {subtitle ? <Label>{subtitle}</Label> : null}
+      </View>
+    ) : null);
+  const close = (
+    <Pressable onPress={onClose} hitSlop={8} style={[styles.close, !banner && styles.closeFloating]} accessibilityRole="button" accessibilityLabel="Fermer">
+      <X size={16} color={tw.slate[400]} />
+    </Pressable>
+  );
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer" />
-        <View style={[styles.sheet, { marginTop: insets.top + 24 }]}>
-          <View style={styles.sheetHeader}>
-            <Text style={[text.heading, styles.flex]} accessibilityRole="header">
-              {title}
-            </Text>
-            <Pressable onPress={onClose} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel="Fermer">
-              <X size={20} color={colors.muted} />
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
-            {children}
-          </ScrollView>
+        <View style={[styles.sheet, { marginTop: insets.top + 16 }]}>
+          {banner ? (
+            <View style={styles.sheetHeader}>
+              {banner}
+              {close}
+            </View>
+          ) : null}
+          <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24 }}>{children}</ScrollView>
+          {banner ? null : close}
         </View>
       </View>
     </Modal>
@@ -152,21 +279,29 @@ export function Sheet({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
   center: { textAlign: "center" },
-  button: { minHeight: 48, borderRadius: 12, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
-  primary: { backgroundColor: colors.blue },
-  quiet: { backgroundColor: colors.blueSoft },
-  dimmed: { opacity: 0.5 },
-  buttonLabel: { fontSize: 15, fontWeight: "800" },
-  notice: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 32 },
-  segments: { flexDirection: "row", backgroundColor: "#f1f5f9", borderRadius: 12, padding: 3 },
-  segment: { flex: 1, minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderRadius: 10 },
-  segmentSelected: { backgroundColor: colors.white, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  segmentLabel: { fontSize: 14, fontWeight: "800", color: colors.muted },
-  segmentDetail: { fontSize: 12, fontWeight: "700", color: colors.muted, fontVariant: ["tabular-nums"] },
-  sheetRoot: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(15, 23, 42, 0.45)" },
+  mono: { fontFamily: "monospace" },
+  button: { minHeight: 48, flexDirection: "row", gap: 8, borderRadius: radius.xl, paddingHorizontal: 24, alignItems: "center", justifyContent: "center" },
+  buttonLarge: { minHeight: 56 },
+  buttonOutline: { borderWidth: 1, borderColor: tw.slate[200] },
+  disabled: { opacity: 0.5, boxShadow: undefined },
+  pressed: { opacity: 0.85 },
+  pageHeader: { gap: 24, paddingTop: 16, paddingBottom: 32, borderBottomWidth: 1, borderBottomColor: tw.slate[50] },
+  pageTitle: { gap: 8 },
+  kicker: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bar: { width: 48, height: 4, borderRadius: 2 },
+  notice: { flex: 1, minHeight: 320, alignItems: "center", justifyContent: "center", gap: 16, padding: 32 },
+  segments: { flexDirection: "row", gap: 4, padding: 4, backgroundColor: tw.slate[50], borderWidth: 1, borderColor: tw.slate[100], borderRadius: radius.xl },
+  segment: { flex: 1, minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: radius.lg, borderWidth: 1, borderColor: "transparent" },
+  segmentSelected: { backgroundColor: white, borderColor: tw.slate[200], boxShadow: shadow.sm },
+  profile: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, borderWidth: 1, boxShadow: shadow.xs },
+  checkers: { position: "absolute", right: 0, top: 0, bottom: 0, width: 96, opacity: 0.1 },
+  checkersStrip: { height: 24, opacity: 0.2 },
+  sheetRoot: { flex: 1, justifyContent: "flex-end", backgroundColor: fade(tw.slate[900], 0.3) },
   backdrop: { ...StyleSheet.absoluteFill },
-  sheet: { flexShrink: 1, backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  sheetHeader: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 8, paddingVertical: 8 },
-  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  sheet: { flexShrink: 1, backgroundColor: white, borderTopLeftRadius: radius["3xl"], borderTopRightRadius: radius["3xl"], overflow: "hidden" },
+  sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 16, backgroundColor: fade(tw.slate[50], 0.5), borderBottomWidth: 1, borderBottomColor: tw.slate[100] },
+  close: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: tw.slate[100] },
+  closeFloating: { position: "absolute", top: 20, right: 20 },
 });

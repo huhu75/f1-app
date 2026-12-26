@@ -1,12 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { getPlayerColor } from "@shared/players";
 import type { Season } from "@shared/storage";
 import { championLabel, getPlayerTitles, joinNames } from "@shared/titles";
-import { PlayerDot } from "../components/ui";
+import Text from "../components/Text";
+import { Label, PageHeader, PlayerDot } from "../components/ui";
 import WrappedLinks from "../components/WrappedLinks";
 import { ChevronRight, Trophy } from "../icons";
-import { points, rankLabel } from "../labels";
-import { colors, text } from "../theme";
+import { rankLabel } from "../labels";
+import { fade, radius, shadow, tw, white } from "../theme";
 
 /** Palmarès : titres de chacun et champions, saison après saison. */
 export default function Champions({ seasons, onOpenSeason }: { seasons: Season[]; onOpenSeason: (year: number) => void }) {
@@ -14,76 +15,108 @@ export default function Champions({ seasons, onOpenSeason }: { seasons: Season[]
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={text.title} accessibilityRole="header">
-        Palmarès
-      </Text>
+      <PageHeader title="Palmarès" kicker="Les champions, saison après saison" bar={tw.amber[400]} kickerColor={fade(tw.amber[600], 0.7)} />
 
       {titles.length > 0 ? (
         <View style={styles.titles}>
           {titles.map(([name, { years }]) => (
-            <View key={name} style={styles.player}>
-              <View style={styles.name}>
-                <PlayerDot color={getPlayerColor(name)} />
-                <Text style={text.strong}>{name}</Text>
-              </View>
-              <Text style={text.small}>
-                {years.length} titre{years.length > 1 ? "s" : ""} · {years.join(", ")}
+            <View key={name} style={styles.player} accessible accessibilityLabel={`${name}, titres : ${years.join(", ")}`}>
+              <PlayerDot color={getPlayerColor(name)} size={10} />
+              <Text size={14} weight={900} upper color={tw.slate[900]}>
+                {name}
               </Text>
+              <View style={styles.count}>
+                <Trophy size={12} color={tw.amber[700]} />
+                <Text size={10} weight={900} color={tw.amber[700]}>
+                  {years.length > 1 ? `×${years.length}` : years[0]}
+                </Text>
+              </View>
             </View>
           ))}
         </View>
       ) : null}
 
-      {seasons.map((season) => {
-        const finished = season.status === "finished" && season.champions.length > 0;
-        return (
-          <View key={season.year} style={styles.season}>
-            <Pressable
-              onPress={() => onOpenSeason(season.year)}
-              accessibilityRole="button"
-              accessibilityHint="Ouvre les résultats de la saison"
-              style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surface }]}
-            >
-              <View style={styles.header}>
-                <Text style={styles.year}>{season.year}</Text>
-                <View style={styles.flex}>
-                  <Text style={text.small}>{finished ? championLabel(season.champions) : "Saison en cours"}</Text>
-                  {finished ? (
-                    <View style={styles.name}>
-                      <Trophy size={17} color={colors.amber} />
-                      <Text style={[text.heading, styles.flex]}>{joinNames(season.champions)}</Text>
+      <View style={styles.seasons}>
+        {seasons.map((season) => {
+          const finished = season.status === "finished" && season.champions.length > 0;
+          const podium = season.finalStandings?.slice(0, 3) ?? [];
+          return (
+            <View key={season.year} style={styles.season}>
+              <View style={styles.clip}>
+                <Pressable
+                  onPress={() => onOpenSeason(season.year)}
+                  accessibilityRole="button"
+                  accessibilityHint="Ouvre les résultats de la saison"
+                  style={({ pressed }) => [styles.card, pressed && { backgroundColor: tw.slate[50] }]}
+                >
+                  <View style={styles.header}>
+                    <Text size={30} weight={900} tracking="tighter" tabular color={tw.slate[200]}>
+                      {season.year}
+                    </Text>
+                    {finished ? (
+                      <View style={styles.flex}>
+                        <Label color={tw.amber[600]}>{championLabel(season.champions)}</Label>
+                        <View style={styles.champions}>
+                          <Trophy size={16} color={tw.amber[500]} fill={tw.amber[400]} />
+                          {/* Le site coupe les noms trop longs sur téléphone : ici ils rétrécissent */}
+                          <Text size={20} weight={900} upper tracking="tight" color={tw.slate[900]} style={styles.flex} numberOfLines={1} adjustsFontSizeToFit>
+                            {joinNames(season.champions)}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.flex}>
+                        <View style={styles.open}>
+                          <View style={styles.live} />
+                          <Label size={10} color={tw.slate[600]}>
+                            Saison en cours
+                          </Label>
+                        </View>
+                      </View>
+                    )}
+                    <ChevronRight size={16} color={tw.slate[300]} />
+                  </View>
+                  {podium.length > 0 ? (
+                    <View style={styles.podium}>
+                      {podium.map((p) => (
+                        <View key={p.name} style={[styles.place, p.rank === 1 && styles.first]}>
+                          <Label size={8}>{rankLabel(p.name, p.rank)}</Label>
+                          <Text size={11} weight={900} upper color={tw.slate[900]} numberOfLines={1}>
+                            {p.name}
+                          </Text>
+                          <Text size={10} weight={700} tabular color={tw.slate[500]}>
+                            {p.points} pts
+                          </Text>
+                        </View>
+                      ))}
                     </View>
                   ) : null}
-                </View>
-                <ChevronRight size={20} color={colors.muted} />
+                </Pressable>
+                {finished ? <WrappedLinks year={season.year} compact /> : null}
               </View>
-              {season.finalStandings?.map((p) => (
-                <View key={p.name} style={styles.row}>
-                  <Text style={styles.rank}>{rankLabel(p.name, p.rank)}</Text>
-                  <Text style={[text.strong, styles.flex]}>{p.name}</Text>
-                  <Text style={styles.points}>{points(p.points)}</Text>
-                </View>
-              ))}
-            </Pressable>
-            {finished ? <WrappedLinks year={season.year} /> : null}
-          </View>
-        );
-      })}
+            </View>
+          );
+        })}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { gap: 16, paddingHorizontal: 16, paddingBottom: 24 },
-  titles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  player: { flexGrow: 1, gap: 2, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
-  name: { flexDirection: "row", alignItems: "center", gap: 8 },
-  season: { gap: 8 },
-  card: { padding: 14, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
-  header: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 6 },
-  year: { fontSize: 26, fontWeight: "900", letterSpacing: -0.8, color: colors.ink },
-  row: { flexDirection: "row", alignItems: "center", minHeight: 36, borderTopWidth: 1, borderTopColor: colors.line },
-  rank: { width: 44, fontSize: 13, fontWeight: "700", color: colors.muted },
-  points: { fontSize: 15, fontWeight: "700", color: colors.ink, fontVariant: ["tabular-nums"] },
+  content: { gap: 40, paddingHorizontal: 16, paddingBottom: 48 },
+  titles: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  player: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius["2xl"], borderWidth: 1, borderColor: tw.slate[100], backgroundColor: white, boxShadow: shadow.sm },
+  count: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, borderWidth: 1, borderColor: tw.amber[200], backgroundColor: tw.amber[50] },
+  seasons: { gap: 16 },
+  season: { borderRadius: radius["3xl"], boxShadow: shadow.sm },
+  clip: { borderRadius: radius["3xl"], borderWidth: 1, borderColor: tw.slate[100], backgroundColor: white, overflow: "hidden" },
+  card: { gap: 16, padding: 20 },
+  header: { flexDirection: "row", alignItems: "center", gap: 16 },
+  champions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  open: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.lg, borderWidth: 1, borderColor: tw.slate[100], backgroundColor: tw.slate[50] },
+  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: tw.emerald[500] },
+  podium: { flexDirection: "row", gap: 8 },
+  place: { flex: 1, alignItems: "center", paddingHorizontal: 8, paddingVertical: 8, borderRadius: radius.xl, borderWidth: 1, borderColor: tw.slate[100], backgroundColor: fade(tw.slate[50], 0.7) },
+  first: { borderColor: tw.amber[100], backgroundColor: fade(tw.amber[50], 0.7) },
 });

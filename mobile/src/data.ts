@@ -1,6 +1,6 @@
 import type { Race } from "@shared/f1-data";
 import type { PredictionsByRound, ResultsByRound } from "@shared/scoring";
-import type { Prediction } from "@shared/storage";
+import type { Prediction, PredictionHistory } from "@shared/storage";
 import { supabase } from "./supabase";
 
 /**
@@ -61,7 +61,7 @@ async function loadRaces(season: number): Promise<Race[]> {
   }));
 }
 
-/** Pronostics de tous les joueurs, sans l'historique des modifications (volumineux et non affiché). */
+/** Pronostics de tous les joueurs, sans l'historique des modifications (volumineux, lu à la demande par loadHistory). */
 async function loadPredictions(season: number): Promise<PredictionsByRound> {
   const { data, error } = await supabase
     .from("predictions")
@@ -118,6 +118,19 @@ export async function loadDraft(season: number, round: number, player: string): 
   if (error) throw new Error(error.message);
   if (!data) return emptyDraft();
   return { quali: top(data.quali_positions), race: top(data.race_positions), bet: data.special_bet ?? "" };
+}
+
+/** Modifications successives d'un prono, lues seulement quand le joueur les demande. */
+export async function loadHistory(season: number, round: number, player: string): Promise<PredictionHistory[]> {
+  const { data, error } = await supabase
+    .from("predictions")
+    .select("history")
+    .eq("season", season)
+    .eq("round", round)
+    .eq("player_name", player)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.history ?? [];
 }
 
 /**

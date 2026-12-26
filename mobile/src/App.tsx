@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getPlayerColor, getSeasonPlayers } from "@shared/players";
 import { storageService, type Season } from "@shared/storage";
+import { joinNames } from "@shared/titles";
 import SettingsSheet from "./components/SettingsSheet";
 import TabBar, { type AppTab } from "./components/TabBar";
-import { Button, Loader, Notice } from "./components/ui";
-import { isComplete, loadDraft, toDraft, type Draft, type SeasonContent } from "./data";
+import Text from "./components/Text";
+import { Button, Label, Loader, Notice, PlayerDot } from "./components/ui";
+import { isComplete, loadDraft, loadHistory, toDraft, type Draft, type SeasonContent } from "./data";
 import { loadPreferences, savePlayer, saveReminders, type Preferences } from "./preferences";
+import { RotateCw, Trophy } from "./icons";
 import { hasReminderPermission, planReminders, requestReminderPermission, syncReminders } from "./reminders";
 import Champions from "./screens/Champions";
 import PlayerChoice from "./screens/PlayerChoice";
 import Predictions from "./screens/Predictions";
 import Results from "./screens/Results";
 import Trial from "./screens/Trial";
-import { colors, text } from "./theme";
+import { fade, gradient, radius, shadow, tw, white } from "./theme";
 import { useF1Data } from "./useF1Data";
 
 export default function App() {
@@ -59,6 +62,14 @@ function Main() {
   const tab = pickedTab ?? homeTab;
 
   const drafts = useMemo(() => (content && player ? playerDrafts(content, player) : {}), [content, player]);
+
+  const editCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(content?.predictions ?? {}).map(([round, byPlayer]) => [round, (player && byPlayer[player]?.editCount) || 0])
+      ),
+    [content, player]
+  );
 
   useEffect(() => {
     void loadPreferences().then(setPreferences);
@@ -109,64 +120,87 @@ function Main() {
     if (!data?.content[year]) void refresh(year);
   };
 
-  const reload = <Button label="Actualiser" variant="quiet" onPress={() => void refresh()} />;
+  const reload = <Button label="Actualiser" Icon={RotateCw} onPress={() => void refresh()} />;
 
   const predictionsTab = (season: Season, races: SeasonContent["races"], name: string) => {
     if (trial) return <Trial year={season.year} onClose={() => setTrial(false)} />;
     if (races.length === 0) {
       return (
         <Notice title={`Saison ${season.year}`} action={reload}>
-          Le calendrier n&apos;est pas encore renseigné. Les pronos ouvriront dès que les Grands Prix seront ajoutés.
+          Le calendrier {season.year} n&apos;est pas encore renseigné. Les pronostics ouvriront dès que les Grands Prix seront ajoutés.
         </Notice>
       );
     }
     const finished = season.status === "finished";
+    const intro = finished ? (
+      <View style={styles.finished}>
+        <View style={styles.trophy}>
+          <Trophy size={32} color={white} />
+        </View>
+        <View style={styles.finishedText}>
+          <Text size={30} weight={900} upper tracking="tighter" color={tw.slate[900]} style={styles.center} accessibilityRole="header">
+            Saison {season.year} terminée
+          </Text>
+          <Text size={14} color={tw.slate[500]} style={styles.center}>
+            {season.champions.length > 0 ? (
+              <>
+                Bravo à{" "}
+                <Text weight={700} color={tw.slate[900]}>
+                  {joinNames(season.champions)}
+                </Text>{" "}
+                !{" "}
+              </>
+            ) : null}
+            Les pronostics rouvriront avec la saison {season.year + 1}.
+          </Text>
+        </View>
+        <Button label={`Voir les résultats ${season.year}`} onPress={() => openSeason(season.year)} />
+        <Button label="Essayer la saisie" variant="outline" onPress={() => setTrial(true)} />
+      </View>
+    ) : reminders === null ? (
+      <View style={styles.reminder}>
+        <View>
+          <Label size={10}>Rappels</Label>
+          <Text size={14} weight={700} color={tw.slate[800]}>
+            Un rappel avant la clôture des qualifs ?
+          </Text>
+        </View>
+        <View style={styles.actions}>
+          <Button label="Non merci" variant="outline" onPress={() => void setReminders(false)} style={styles.flex} />
+          <Button label="Activer" onPress={() => void setReminders(true)} style={styles.flex} />
+        </View>
+      </View>
+    ) : null;
     return (
-      <>
-        {finished ? (
-          <View style={styles.card}>
-            <Text style={[text.strong, { color: colors.body }]}>
-              Tes pronos {season.year}, en lecture seule. La saisie rouvrira avec la saison {season.year + 1}.
-            </Text>
-            <Button label="Essayer la saisie" variant="quiet" onPress={() => setTrial(true)} />
-          </View>
-        ) : null}
-        {!finished && reminders === null ? (
-          <View style={styles.card}>
-            <Text style={[text.strong, { color: colors.body }]}>Un rappel avant la clôture des qualifs ?</Text>
-            <View style={styles.actions}>
-              <Button label="Activer" onPress={() => void setReminders(true)} style={styles.flex} />
-              <Button label="Non merci" variant="quiet" onPress={() => void setReminders(false)} style={styles.flex} />
-            </View>
-          </View>
-        ) : null}
-        <Predictions
-          key={`${season.year}-${name}`}
-          id={`${season.year}_${name}`}
-          year={season.year}
-          races={races}
-          closed={finished}
-          predictions={drafts}
-          store={{
-            load: (round) => loadDraft(season.year, round, name),
-            save: (round, draft) =>
-              storageService.savePrediction(season.year, {
-                round,
-                playerName: name,
-                qualiPositions: draft.quali,
-                racePositions: draft.race,
-                specialBet: draft.bet,
-              }),
-          }}
-          onSaved={(round, saved) =>
-            applyPrediction(season.year, round, name, {
-              qualiPositions: saved.quali,
-              racePositions: saved.race,
-              specialBet: saved.bet,
-            })
-          }
-        />
-      </>
+      <Predictions
+        key={`${season.year}-${name}`}
+        id={`${season.year}_${name}`}
+        year={season.year}
+        races={races}
+        closed={finished}
+        predictions={drafts}
+        editCounts={editCounts}
+        intro={intro}
+        store={{
+          load: (round) => loadDraft(season.year, round, name),
+          save: (round, draft) =>
+            storageService.savePrediction(season.year, {
+              round,
+              playerName: name,
+              qualiPositions: draft.quali,
+              racePositions: draft.race,
+              specialBet: draft.bet,
+            }),
+          history: (round) => loadHistory(season.year, round, name),
+        }}
+        onSaved={(round, saved) =>
+          applyPrediction(season.year, round, name, {
+            qualiPositions: saved.quali,
+            racePositions: saved.race,
+            specialBet: saved.bet,
+          })
+        }
+      />
     );
   };
 
@@ -175,9 +209,8 @@ function Main() {
     if (!data) {
       if (error === null) return <Loader />;
       return (
-        <Notice title="Connexion impossible" action={<Button label="Réessayer" onPress={() => void refresh()} />}>
+        <Notice title="Connexion impossible" detail={error} action={<Button label="Réessayer" Icon={RotateCw} onPress={() => void refresh()} />}>
           Les données n&apos;ont pas pu être chargées. Vérifie ta connexion puis réessaie.
-          {error ? `\n\n${error}` : ""}
         </Notice>
       );
     }
@@ -193,20 +226,27 @@ function Main() {
     return (
       <>
         <View style={styles.bar}>
-          <Text style={[text.heading, styles.flex]}>F1 Friends</Text>
+          <Text size={20} weight={700} tracking="tight" color="#000000" style={styles.flex}>
+            F1 Friends
+          </Text>
           <Pressable
             onPress={() => setShowSettings(true)}
             accessibilityRole="button"
             accessibilityLabel={`${player}, ouvrir les réglages`}
-            style={({ pressed }) => [styles.player, pressed && { backgroundColor: colors.surface }]}
+            hitSlop={6}
+            style={({ pressed }) => [styles.player, pressed && { backgroundColor: tw.slate[100] }]}
           >
-            <View style={[styles.dot, { backgroundColor: getPlayerColor(player) }]} />
-            <Text style={text.strong}>{player}</Text>
+            <PlayerDot color={getPlayerColor(player)} />
+            <Label size={10} color={tw.slate[900]}>
+              {player}
+            </Label>
           </Pressable>
         </View>
         {error !== null ? (
           <Pressable style={styles.offline} onPress={() => void refresh()} accessibilityRole="button">
-            <Text style={styles.offlineText}>Hors connexion : l&apos;affichage n&apos;est peut-être pas à jour. Réessayer</Text>
+            <Text size={12} weight={700} color={tw.amber[700]}>
+              Hors connexion : l&apos;affichage n&apos;est peut-être pas à jour. Réessayer
+            </Text>
           </Pressable>
         ) : null}
 
@@ -253,12 +293,14 @@ function Main() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hidden: { display: "none" },
-  root: { backgroundColor: colors.white },
-  bar: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 8, minHeight: 48 },
-  player: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, borderRadius: 12 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  offline: { backgroundColor: colors.amberSoft, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 10 },
-  offlineText: { fontSize: 13, fontWeight: "700", color: colors.amber },
-  card: { marginHorizontal: 16, marginBottom: 8, padding: 14, gap: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.line },
-  actions: { flexDirection: "row", gap: 8 },
+  center: { textAlign: "center" },
+  root: { backgroundColor: white },
+  bar: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: tw.slate[200] },
+  player: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.lg, borderWidth: 1, borderColor: tw.slate[100], backgroundColor: tw.slate[50] },
+  offline: { paddingHorizontal: 16, paddingVertical: 10, backgroundColor: tw.amber[50], borderBottomWidth: 1, borderBottomColor: tw.amber[100] },
+  finished: { alignItems: "center", gap: 20, paddingTop: 24, paddingBottom: 40, borderBottomWidth: 1, borderBottomColor: tw.slate[100] },
+  finishedText: { gap: 8 },
+  trophy: { width: 64, height: 64, borderRadius: radius["2xl"], alignItems: "center", justifyContent: "center", backgroundImage: gradient.gold, boxShadow: shadow.lgOf(tw.amber[200]) },
+  reminder: { gap: 16, padding: 20, borderRadius: radius["2xl"], borderWidth: 1, borderColor: tw.slate[200], backgroundColor: fade(tw.slate[50], 0.5) },
+  actions: { flexDirection: "row", gap: 12 },
 });

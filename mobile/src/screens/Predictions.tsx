@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { ChevronDown, ChevronLeft, ChevronRight, Lock } from "../icons";
 import { formatCountdown, getNextRaceFromList, getTeams, type Race } from "@shared/f1-data";
+import type { PredictionHistory } from "@shared/storage";
 import DriverList from "../components/DriverList";
 import DriverPicker from "../components/DriverPicker";
 import GrandPrixSheet from "../components/GrandPrixSheet";
-import { Button, Segmented } from "../components/ui";
+import Text from "../components/Text";
+import { Button, Label, Segmented } from "../components/ui";
 import { countFilled, emptyDraft, errorDetail, sameDraft, TOP, type Draft } from "../data";
-import { colors, text } from "../theme";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, History, Lock, Zap } from "../icons";
+import { brand, fade, radius, shadow, tw, white } from "../theme";
 import { useEdits } from "../useEdits";
 
 type Tab = "quali" | "race" | "bet";
@@ -34,6 +36,8 @@ const countdown = (target: Date): string =>
 export interface PredictionStore {
   load: (round: number) => Promise<Draft>;
   save: (round: number, draft: Draft) => Promise<void>;
+  /** Modifications successives ; absent pour un essai. */
+  history?: (round: number) => Promise<PredictionHistory[]>;
 }
 
 export default function Predictions({
@@ -42,7 +46,9 @@ export default function Predictions({
   races,
   closed = false,
   predictions,
+  editCounts = {},
   store,
+  intro,
   onSaved,
 }: {
   /** Identifie les brouillons gardés sur le téléphone ; `null` pour ne rien garder. */
@@ -52,7 +58,11 @@ export default function Predictions({
   /** Saison terminée : consultation seule. */
   closed?: boolean;
   predictions: Record<number, Draft>;
+  /** Nombre d'enregistrements de chaque prono, par manche. */
+  editCounts?: Record<number, number>;
   store: PredictionStore;
+  /** Affiché en haut de la page : saison terminée, essai, rappels… */
+  intro?: ReactNode;
   onSaved: (round: number, saved: Draft) => void;
 }) {
   const now = useNow(5_000);
@@ -167,7 +177,7 @@ export default function Predictions({
     }
   };
 
-  const lock = <Lock size={12} color={colors.muted} />;
+  const lock = <Lock size={10} color={tw.slate[400]} />;
   const tabs = [
     { id: "quali" as const, label: "Qualifs", detail: qualiLocked ? lock : `${countFilled(draft.quali)}/${TOP}` },
     { id: "race" as const, label: "Course", detail: raceLocked ? lock : `${countFilled(draft.race)}/${TOP}` },
@@ -176,65 +186,116 @@ export default function Predictions({
 
   return (
     <View style={styles.flex}>
-      <View style={styles.header}>
-        <View style={styles.gpRow}>
-          <Arrow direction="previous" race={races[raceIndex - 1]} onPress={goTo} />
-          <Pressable style={styles.gp} onPress={() => setShowRaces(true)} accessibilityRole="button" accessibilityHint="Ouvre le calendrier">
-            <View style={styles.gpTitle}>
-              <Text style={[text.title, styles.shrink]} numberOfLines={1} adjustsFontSizeToFit>
-                {race.name}
-              </Text>
-              <ChevronDown size={20} color={colors.muted} />
-            </View>
-            <Text style={text.small}>
-              Manche {race.round} · {race.date_string}
-            </Text>
-          </Pressable>
-          <Arrow direction="next" race={races[raceIndex + 1]} onPress={goTo} />
-        </View>
-        {closed ? null : <LockStatus race={race} qualiLocked={qualiLocked} raceLocked={raceLocked} />}
-        <Segmented options={tabs} value={tab} onChange={setTab} />
-      </View>
-
       <ScrollView style={styles.flex} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {tab === "bet" ? (
-          <TextInput
-            value={draft.bet}
-            onChangeText={(bet) => change({ bet })}
-            editable={!raceLocked && !saving}
-            multiline
-            placeholder="Intuition, abandon, pluie…"
-            placeholderTextColor={colors.muted}
-            accessibilityLabel="Pari spécial"
-            style={[styles.bet, raceLocked && styles.betLocked]}
+        {intro}
+
+        <View style={styles.header}>
+          <View style={styles.title}>
+            <View style={styles.kicker}>
+              <View style={styles.bar} />
+              <Text size={10} weight={900} upper tracking={0.4} color={fade(brand, 0.6)}>
+                Pronostics
+              </Text>
+            </View>
+            <Text size={36} weight={900} upper tracking="tighter" color={tw.slate[900]} numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">
+              {race.name}
+            </Text>
+            <View style={styles.chips}>
+              <View style={[styles.chip, styles.chipRound]}>
+                <Label size={10} color={tw.slate[500]}>
+                  Round {race.round}
+                </Label>
+              </View>
+              <View style={[styles.chip, styles.chipYear]}>
+                <Label size={10} color={white}>
+                  F1 {year}
+                </Label>
+              </View>
+            </View>
+          </View>
+          <View style={styles.choice}>
+            <Arrow direction="previous" race={races[raceIndex - 1]} onPress={goTo} />
+            <Pressable style={styles.select} onPress={() => setShowRaces(true)} accessibilityRole="button" accessibilityHint="Ouvre le calendrier">
+              <Text size={12} weight={900} upper tracking="wider" color={tw.slate[900]} style={styles.flex} numberOfLines={1}>
+                R{race.round} • {race.name}
+              </Text>
+              <ChevronDown size={16} color={tw.slate[400]} />
+            </Pressable>
+            <Arrow direction="next" race={races[raceIndex + 1]} onPress={goTo} />
+          </View>
+        </View>
+
+        {closed ? null : (
+          <LockStatus
+            key={race.round}
+            race={race}
+            qualiLocked={qualiLocked}
+            raceLocked={raceLocked}
+            editCount={editCounts[race.round] ?? 0}
+            loadHistory={store.history}
           />
-        ) : (
-          <>
-            <DriverList
-              // Une liste par GP et par onglet : pas d'animation d'une grille à l'autre
-              key={`${race.round}-${list}`}
-              positions={draft[list]}
-              locked={listLocked || saving}
-              onPick={setPicking}
-              onReorder={(positions) => change({ [list]: positions })}
-            />
-            {tab === "race" && !raceLocked && countFilled(draft.quali) > 0 ? (
-              <Button label="Copier mon top 10 des qualifs" variant="quiet" onPress={copyQuali} style={styles.copy} />
-            ) : null}
-          </>
         )}
+
+        <View style={styles.entry}>
+          <Segmented options={tabs} value={tab} onChange={setTab} />
+          {tab === "bet" ? (
+            <Card title="Pari Spécial" locked={raceLocked}>
+              <TextInput
+                value={draft.bet}
+                onChangeText={(bet) => change({ bet })}
+                editable={!raceLocked && !saving}
+                multiline
+                placeholder="Intuition, abandon, pluie..."
+                placeholderTextColor={tw.slate[300]}
+                accessibilityLabel="Pari spécial"
+                style={styles.bet}
+              />
+            </Card>
+          ) : (
+            <Card
+              title={tab === "race" ? "Course" : "Qualifs"}
+              detail="Top 10"
+              locked={listLocked}
+              action={
+                tab === "race" && !raceLocked && countFilled(draft.quali) > 0 ? (
+                  <Pressable onPress={copyQuali} hitSlop={12} accessibilityRole="button">
+                    <Text size={9} weight={900} upper tracking="wider" color={brand}>
+                      Dupliquer Qualifs ↷
+                    </Text>
+                  </Pressable>
+                ) : null
+              }
+            >
+              <DriverList
+                // Une liste par GP et par onglet : pas d'animation d'une grille à l'autre
+                key={`${race.round}-${list}`}
+                positions={draft[list]}
+                locked={listLocked || saving}
+                onPick={setPicking}
+                onReorder={(positions) => change({ [list]: positions })}
+              />
+            </Card>
+          )}
+          {raceLocked && !closed ? (
+            <Text size={10} weight={900} upper tracking="widest" color={tw.rose[400]} style={styles.closed}>
+              Ce Grand Prix est déjà en cours ou terminé. Les pronostics ne peuvent plus être modifiés.
+            </Text>
+          ) : null}
+        </View>
       </ScrollView>
 
-      {raceLocked ? null : (
+      {raceLocked ? null : dirty ? (
         <View style={styles.footer}>
-          <Button
-            label={dirty ? "Enregistrer mon prono" : predictions[race.round] ? "Prono enregistré" : "Rien à enregistrer"}
-            disabled={!dirty}
-            busy={saving}
-            onPress={() => void save()}
-          />
+          <Button large label={saving ? "Envoi..." : "Sauvegarder"} disabled={saving} onPress={() => void save()} />
         </View>
-      )}
+      ) : predictions[race.round] ? (
+        <View style={[styles.footer, styles.success]}>
+          <Check size={16} color={tw.emerald[600]} />
+          <Label size={10} color={tw.emerald[600]}>
+            Enregistré
+          </Label>
+        </View>
+      ) : null}
 
       <DriverPicker
         title={list === "race" ? "Course" : "Qualifs"}
@@ -276,62 +337,175 @@ function Arrow({
       accessibilityLabel={direction === "previous" ? "Grand Prix précédent" : "Grand Prix suivant"}
       style={[styles.arrow, !race && styles.arrowOff]}
     >
-      <Icon size={24} color={colors.ink} />
+      <Icon size={16} color={tw.slate[400]} />
     </Pressable>
   );
 }
 
-function LockStatus({ race, qualiLocked, raceLocked }: { race: Race; qualiLocked: boolean; raceLocked: boolean }) {
-  if (raceLocked) {
-    return (
-      <View style={[styles.lock, { backgroundColor: colors.roseSoft }]}>
-        <Text style={[styles.lockText, { color: colors.rose }]}>Pronos fermés, la course a commencé</Text>
-      </View>
-    );
-  }
-  const target = qualiLocked ? race.startDate : race.qualiDate;
-  const color = qualiLocked ? colors.amber : colors.blue;
-  return (
-    <View style={[styles.lock, { backgroundColor: qualiLocked ? colors.amberSoft : colors.blueSoft }]}>
-      <Text style={[styles.lockText, { color }]}>{qualiLocked ? "La course se ferme dans" : "Les qualifs se ferment dans"}</Text>
-      <Text style={[styles.lockText, styles.countdown, { color }]}>{countdown(target)}</Text>
+/** Carte d'une partie du prono : bandeau gris clair, puis la saisie. */
+const Card = ({ title, detail, action, locked, children }: { title: string; detail?: string; action?: ReactNode; locked: boolean; children: ReactNode }) => (
+  <View style={[styles.card, locked && styles.cardLocked]}>
+    <View style={styles.cardHeader}>
+      <Text size={11} weight={900} upper tracking={0.2} color={tw.slate[900]} accessibilityRole="header">
+        {title}
+      </Text>
+      {detail && action ? <Label>{detail}</Label> : null}
+      <View style={styles.flex} />
+      {action ?? (detail ? <Label>{detail}</Label> : null)}
     </View>
+    <View style={styles.cardBody}>{children}</View>
+  </View>
+);
+
+/** Bandeau du compte à rebours : bleu avant les qualifs, orange avant la course, rose ensuite. */
+function LockStatus({
+  race,
+  qualiLocked,
+  raceLocked,
+  editCount,
+  loadHistory,
+}: {
+  race: Race;
+  qualiLocked: boolean;
+  raceLocked: boolean;
+  editCount: number;
+  loadHistory?: (round: number) => Promise<PredictionHistory[]>;
+}) {
+  const [history, setHistory] = useState<PredictionHistory[] | null>(null);
+  const look = raceLocked ? BANNER.closed : qualiLocked ? BANNER.race : BANNER.quali;
+
+  const toggleHistory = async () => {
+    if (history) return setHistory(null);
+    try {
+      setHistory((await loadHistory?.(race.round)) ?? []);
+    } catch (e) {
+      Alert.alert("Historique indisponible", `Vérifie ta connexion puis réessaie.\n\n${errorDetail(e)}`.trim());
+    }
+  };
+
+  return (
+    <>
+      <View style={[styles.banner, look.banner]}>
+        <View style={styles.bannerMain}>
+          <View style={[styles.bannerIcon, look.icon]}>
+            {raceLocked ? <Lock size={28} color={tw.rose[500]} /> : <Zap size={28} color={white} />}
+          </View>
+          <View style={styles.shrink}>
+            <Text size={9} weight={900} upper tracking={0.3} color={look.label}>
+              {look.title}
+            </Text>
+            <Text size={24} weight={900} tracking="tight" tabular color={look.value} numberOfLines={1} adjustsFontSizeToFit>
+              {raceLocked ? "Course commencée" : countdown(qualiLocked ? race.startDate : race.qualiDate)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.bannerAside}>
+          {editCount > 0 && loadHistory ? (
+            <Pressable onPress={() => void toggleHistory()} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: history !== null }} style={styles.edits}>
+              <History size={16} color={look.label} />
+              <Label size={10} color={look.label}>
+                {editCount} modif{editCount > 1 ? "s" : ""}
+              </Label>
+            </Pressable>
+          ) : null}
+          <View style={[styles.state, look.state]}>
+            <Label size={10} color={look.stateText}>
+              {look.stateLabel}
+            </Label>
+          </View>
+        </View>
+      </View>
+      {history ? (
+        <View style={styles.history}>
+          <View style={styles.kicker}>
+            <History size={14} color={tw.slate[800]} />
+            <Label size={10} color={tw.slate[800]}>
+              Historique
+            </Label>
+          </View>
+          {[...history].reverse().map((h) => (
+            <View key={h.timestamp} style={styles.historyRow}>
+              <Text size={10} weight={700} color={tw.slate[400]} style={styles.flex}>
+                #{h.editCount} - {h.changes}
+              </Text>
+              <Text size={10} weight={500} color={tw.slate[400]} style={styles.italic}>
+                {new Date(h.timestamp).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
   );
 }
+
+const tile = { backgroundColor: fade(white, 0.1), borderColor: fade(white, 0.2) };
+
+const BANNER = {
+  quali: {
+    title: "Clôture Pronos Qualifs",
+    stateLabel: "Ouvert",
+    banner: { backgroundColor: brand, borderColor: brand, boxShadow: shadow.xlOf(tw.blue[100]) },
+    icon: tile,
+    label: fade(white, 0.6),
+    value: white,
+    state: { backgroundColor: tw.emerald[50], borderColor: tw.emerald[100] },
+    stateText: tw.emerald[600],
+  },
+  race: {
+    title: "Clôture Pronos Course",
+    stateLabel: "Course Seule",
+    banner: { backgroundImage: `linear-gradient(to right, ${tw.amber[500]}, ${tw.amber[600]})`, borderColor: tw.amber[500], boxShadow: shadow.xlOf(tw.amber[100]) },
+    icon: tile,
+    label: tw.amber[200],
+    value: white,
+    state: { backgroundColor: tw.amber[100], borderColor: tw.amber[200] },
+    stateText: tw.amber[700],
+  },
+  closed: {
+    title: "Paris Clos",
+    stateLabel: "Fermé",
+    banner: { backgroundColor: tw.rose[50], borderColor: tw.rose[100], boxShadow: shadow.xlOf(tw.rose[50]) },
+    icon: { backgroundColor: tw.rose[100], borderColor: tw.rose[200] },
+    label: tw.rose[400],
+    value: tw.rose[600],
+    state: { backgroundColor: tw.rose[100], borderColor: tw.rose[200] },
+    stateText: tw.rose[600],
+  },
+};
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
-  header: { paddingHorizontal: 16, gap: 10, paddingBottom: 10 },
-  gpRow: { flexDirection: "row", alignItems: "center" },
-  gp: { flex: 1, alignItems: "center", paddingVertical: 4 },
-  gpTitle: { flexDirection: "row", alignItems: "center", gap: 4 },
-  arrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  arrowOff: { opacity: 0.2 },
-  lock: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    columnGap: 12,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  lockText: { fontSize: 14, fontWeight: "700" },
-  countdown: { fontWeight: "900", fontVariant: ["tabular-nums"] },
-  content: { paddingHorizontal: 16, paddingBottom: 16 },
-  copy: { marginTop: 12 },
-  bet: {
-    minHeight: 160,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 14,
-    padding: 16,
-    fontSize: 16,
-    lineHeight: 23,
-    color: colors.ink,
-    textAlignVertical: "top",
-  },
-  betLocked: { backgroundColor: colors.surface, color: colors.muted },
-  footer: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.white },
+  italic: { fontStyle: "italic" },
+  content: { gap: 32, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 },
+  header: { gap: 24, paddingBottom: 32, borderBottomWidth: 1, borderBottomColor: tw.slate[100] },
+  title: { gap: 8 },
+  kicker: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bar: { width: 32, height: 4, backgroundColor: brand },
+  chips: { flexDirection: "row", gap: 8, paddingTop: 4 },
+  chip: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.md },
+  chipRound: { backgroundColor: tw.slate[50], borderWidth: 1, borderColor: tw.slate[200] },
+  chipYear: { justifyContent: "center", backgroundColor: brand, boxShadow: shadow.lgOf(tw.blue[100]) },
+  choice: { flexDirection: "row", gap: 8 },
+  select: { flex: 1, height: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, borderRadius: radius.xl, borderWidth: 1, borderColor: tw.slate[200], backgroundColor: white },
+  arrow: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.xl, borderWidth: 1, borderColor: tw.slate[200] },
+  arrowOff: { opacity: 0.4 },
+  banner: { gap: 20, padding: 24, borderRadius: radius["2xl"], borderWidth: 1 },
+  bannerMain: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 },
+  bannerIcon: { width: 56, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.xl, borderWidth: 1 },
+  bannerAside: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 },
+  edits: { flexDirection: "row", alignItems: "center", gap: 8 },
+  state: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.lg, borderWidth: 1 },
+  history: { gap: 8, padding: 24, borderRadius: radius["2xl"], borderWidth: 1, borderColor: tw.slate[200], backgroundColor: tw.slate[50] },
+  historyRow: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: radius.xl, borderWidth: 1, borderColor: tw.slate[100], backgroundColor: white, boxShadow: shadow.sm },
+  entry: { gap: 16 },
+  card: { borderRadius: radius["2xl"], borderWidth: 1, borderColor: tw.slate[200], backgroundColor: white, boxShadow: shadow.sm, overflow: "hidden" },
+  cardLocked: { opacity: 0.7 },
+  cardHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 16, backgroundColor: fade(tw.slate[50], 0.5), borderBottomWidth: 1, borderBottomColor: tw.slate[100] },
+  cardBody: { padding: 12 },
+  bet: { minHeight: 140, padding: 16, fontFamily: "Inter", fontSize: 12, fontWeight: 700, lineHeight: 18, color: tw.slate[600], textAlignVertical: "top", borderRadius: radius["2xl"], borderWidth: 1, borderColor: tw.slate[100], backgroundColor: tw.slate[50] },
+  closed: { textAlign: "center", paddingTop: 16 },
+  success: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  footer: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: tw.slate[100], backgroundColor: white },
 });
